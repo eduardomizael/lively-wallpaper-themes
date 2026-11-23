@@ -1,5 +1,14 @@
 [
   {
+    "id": "abyssal-garden",
+    "destino": "abyssal-garden",
+    "arquivos": [
+      "LivelyInfo.json", "LivelyProperties.json", "index.html", "style.css",
+      "quality.js", "math.js", "shaders.js", "world.js", "audio.js", "main.js",
+      "thumbnail.jpg", "preview.html", "Abrir-previa.cmd", "README.md", "LICENSE"
+    ]
+  },
+  {
     "id": "circuit-orbit",
     "destino": "circuit-orbit-v2",
     "arquivos": [

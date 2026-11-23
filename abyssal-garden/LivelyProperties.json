@@ -1,0 +1,67 @@
+{
+  "cameraMode": {
+    "text": "Modo de Câmera",
+    "type": "dropdown",
+    "value": 0,
+    "items": [
+      "Navegação Dinâmica (Automática)",
+      "Passeio Guiado (Rota 60s)",
+      "Ponto de Vista Fixo (1–6)",
+      "Livre (Teclado e Mouse)"
+    ]
+  },
+  "autoSpeed": {
+    "text": "Velocidade da Câmera Automática (%)",
+    "type": "slider",
+    "min": 10,
+    "max": 300,
+    "step": 5,
+    "value": 100
+  },
+  "swimSpeed": {
+    "text": "Velocidade de Nado Livre (%)",
+    "type": "slider",
+    "min": 30,
+    "max": 250,
+    "step": 5,
+    "value": 100
+  },
+  "viewpoint": {
+    "text": "Ponto de Vista (Cenário 1–6)",
+    "type": "dropdown",
+    "value": 0,
+    "items": [
+      "1 · Floresta de Kelp e Cauda de Baleia",
+      "2 · Jardim de Esponjas",
+      "3 · Gruta Roxa",
+      "4 · Naufrágio",
+      "5 · Raios de Luz no Cânion",
+      "6 · Arcos Subaquáticos"
+    ]
+  },
+  "detailLevel": {
+    "text": "Nível de Detalhe (Qualidade)",
+    "type": "dropdown",
+    "value": 0,
+    "items": [
+      "Alto (Cena completa)",
+      "Médio (Equilibrado)",
+      "Baixo (Mais leve)"
+    ]
+  },
+  "showMenu": {
+    "text": "Exibir Botão de Menu na Tela",
+    "type": "checkbox",
+    "value": false
+  },
+  "soundEnabled": {
+    "text": "Som Ambiente Subaquático",
+    "type": "checkbox",
+    "value": false
+  },
+  "showStats": {
+    "text": "Exibir Estatísticas de Desempenho",
+    "type": "checkbox",
+    "value": false
+  }
+}
