@@ -902,18 +902,15 @@
             }
           }
 
-          // Verifica se o rato alcançou algum fragmento de carvão/madeira no chão (para arrastar para longe!)
+          // Verifica se o rato passou por algum fragmento de carvão/madeira no chão (para possivelmente movimentá-lo!)
           for (let gf = 0; gf < groundFragments.length; gf++) {
             const gfo = groundFragments[gf];
             const dGF = Math.hypot(gfo.x - x, gfo.z - z);
             if (dGF < 0.90) {
               gfo.carriers++;
-              // Direção para longe do braseiro + movimento do rato
-              const awayX = gfo.x - bx;
-              const awayZ = gfo.z - bz;
-              const awayLen = Math.hypot(awayX, awayZ) || 1.0;
-              gfo.pushX += (awayX / awayLen) * 0.75 + curVx * 0.15;
-              gfo.pushZ += (awayZ / awayLen) * 0.75 + curVz * 0.15;
+              // Usa a direção real em que o rato está se movendo (mais uma leve variação orgânica)
+              gfo.pushX += curVx + (Math.random() - 0.5) * 0.8;
+              gfo.pushZ += curVz + (Math.random() - 0.5) * 0.8;
             }
           }
 

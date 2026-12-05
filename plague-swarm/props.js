@@ -472,6 +472,10 @@
         rotY: Math.random() * Math.PI * 2,
         rxVel: 0,
         rzVel: 0,
+        dragTimer: 0,
+        dragVx: 0,
+        dragVz: 0,
+        dragCooldown: 0,
         age: 0,
       });
     }
@@ -492,6 +496,10 @@
       f.pos.set(x, f.type === 'coal' ? 0.11 : 0.07, z);
       f.vel.set(0, 0, 0);
       f.rotY = Math.random() * Math.PI * 2;
+      f.dragTimer = 0;
+      f.dragVx = 0;
+      f.dragVz = 0;
+      f.dragCooldown = 1.2 + Math.random() * 2.5;
       f.mesh.position.copy(f.pos);
       f.mesh.rotation.set(0.08, f.rotY, 0.05);
       f.mesh.visible = true;
@@ -507,17 +515,28 @@
       }
       if (!slot || activeCount >= 9) return false;
 
-      // Surge em ponto aleatório fora da clareira (trazido pelos ratos!)
-      const minR = Math.max(5.5, (brazierRad || 4.5) + 1.4);
-      for (let tries = 0; tries < 10; tries++) {
-        const ang = Math.random() * Math.PI * 2;
-        const dist = minR + Math.random() * 6.8;
-        const fx = bx + Math.cos(ang) * dist;
-        const fz = bz + Math.sin(ang) * dist;
-        if (fx > -13.5 && fx < 13.5 && fz > -8.5 && fz < 8.5) {
-          spawnFragmentAt(slot, fx, fz);
-          return true;
+      // Sorteia uniformemente por TODA a área visível do piso (evitando aglomerar nos mesmos pontos!)
+      const minClearance = Math.max(4.4, (brazierRad || 4.5) + 0.8);
+      for (let tries = 0; tries < 28; tries++) {
+        const fx = -12.4 + Math.random() * 24.8;
+        const fz = -7.4 + Math.random() * 15.2;
+        const distBrazier = Math.hypot(fx - bx, fz - bz);
+        if (distBrazier < minClearance) continue;
+
+        // Evita nascer colado em outro fragmento já existente no chão
+        let tooClose = false;
+        for (let i = 0; i < fragments.length; i++) {
+          const other = fragments[i];
+          if (other.location !== 'ground') continue;
+          if (Math.hypot(fx - other.pos.x, fz - other.pos.z) < 3.4) {
+            tooClose = true;
+            break;
+          }
         }
+        if (tooClose) continue;
+
+        spawnFragmentAt(slot, fx, fz);
+        return true;
       }
       return false;
     }
@@ -692,15 +711,28 @@
         f.rzVel = (Math.random() - 0.5) * 6.5;
       },
 
-      // Chamado por rats.js quando ratos alcançam um fragmento no chão: arrastam para mais longe do braseiro!
+      // Chamado por rats.js quando ratos passam por um fragmento no chão:
+      // há uma CHANCE probabilística do rato movimentar o fragmento por uma certa distância!
       dragFragmentByRats(f, dirX, dirZ, dt) {
         if (!f || f.location !== 'ground') return;
-        const dragSpd = 1.65;
-        f.pos.x += dirX * dragSpd * dt;
-        f.pos.z += dirZ * dragSpd * dt;
-        f.pos.x = Math.max(-15.5, Math.min(15.5, f.pos.x));
-        f.pos.z = Math.max(-10.5, Math.min(10.5, f.pos.z));
-        f.rotY += dt * 2.6;
+        if (f.dragTimer > 0 || f.dragCooldown > 0) return;
+
+        // Chance por contato ao longo do tempo (evita empurrar tudo de uma vez até as paredes)
+        if (Math.random() < dt * 0.72) {
+          let dx = dirX;
+          let dz = dirZ;
+          // Se estiver muito perto da borda da tela, puxa suavemente de volta para a área visível
+          if (f.pos.x > 11.2 && dx > 0) dx = -Math.abs(dx) - 0.35;
+          if (f.pos.x < -11.2 && dx < 0) dx = Math.abs(dx) + 0.35;
+          if (f.pos.z > 6.8 && dz > 0) dz = -Math.abs(dz) - 0.35;
+          if (f.pos.z < -6.8 && dz < 0) dz = Math.abs(dz) + 0.35;
+          const len = Math.hypot(dx, dz) || 1.0;
+          const spd = 1.25 + Math.random() * 1.55; // velocidade variável do empurrão
+          f.dragVx = (dx / len) * spd;
+          f.dragVz = (dz / len) * spd;
+          f.dragTimer = 0.40 + Math.random() * 0.95; // percorre uma distância curta aleatória (~0.5u a 2.8u)
+          f.dragCooldown = 1.8 + Math.random() * 3.0;
+        }
       },
 
       update(dt, time, params, cursorPos, handsBusyCount, brazier) {
@@ -904,6 +936,19 @@
             }
             f.mesh.position.copy(f.pos);
           } else if (f.location === 'ground') {
+            // Executa o deslocamento curto quando um rato movimentou este fragmento
+            if (f.dragTimer > 0) {
+              f.dragTimer = Math.max(0, f.dragTimer - dt);
+              const easeOut = Math.min(1.0, f.dragTimer / 0.25);
+              f.pos.x += f.dragVx * easeOut * dt;
+              f.pos.z += f.dragVz * easeOut * dt;
+              f.pos.x = Math.max(-12.8, Math.min(12.8, f.pos.x));
+              f.pos.z = Math.max(-7.8, Math.min(8.2, f.pos.z));
+              f.rotY += dt * 2.4 * easeOut;
+            } else if (f.dragCooldown > 0) {
+              f.dragCooldown = Math.max(0, f.dragCooldown - dt);
+            }
+
             // Se já estiver pousado muito perto do centro do braseiro (< 1.28u), consome como combustível
             if (brazier) {
               const dB = Math.hypot(f.pos.x - bx, f.pos.z - bz);
