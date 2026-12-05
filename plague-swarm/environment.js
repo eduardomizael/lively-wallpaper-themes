@@ -402,20 +402,33 @@
     bedMesh.receiveShadow = true;
     floorGroup.add(bedMesh);
 
-    // 2. Direção de Arte Compositiva em coordenadas de mundo:
-    // - 3 linhas contínuas de fratura estrutural saindo da base do braseiro
-    // - 2 pontos localizados de recalque do solo (afundamento + quinas quebradas + lascas)
-    // - 1 trilha orgânica de passagem contornando o braseiro (pedras mais gastas)
+    // 2. Direção de Arte Compositiva distribuída por TODO o salão (não só junto ao braseiro):
+    // - 3 fraturas estruturais saindo da base do braseiro + 4 fraturas em zonas externas do piso
+    // - 8 pontos de recalque/ruína espalhados pela clareira e áreas escuras onde a tocha passa
+    // - 1 trilha orgânica de passagem + marca escura de arrasto saindo da parte superior-direita do braseiro
     const fractures = [
-      { ox: bx + 0.35, oz: bz + 0.20, dx:  0.88, dz:  0.47, len: 5.4, width: 0.024 },
-      { ox: bx - 0.30, oz: bz + 0.15, dx: -0.84, dz:  0.54, len: 4.5, width: 0.022 },
-      { ox: bx + 0.08, oz: bz - 0.35, dx:  0.18, dz: -0.98, len: 4.2, width: 0.020 },
+      // Fraturas radiais a partir do peso/calor do braseiro
+      { ox: bx + 0.35, oz: bz + 0.20, dx:  0.88, dz:  0.47, len: 6.2, width: 0.025 },
+      { ox: bx - 0.30, oz: bz + 0.15, dx: -0.84, dz:  0.54, len: 5.2, width: 0.022 },
+      { ox: bx + 0.08, oz: bz - 0.35, dx:  0.18, dz: -0.98, len: 5.0, width: 0.021 },
+      // Fraturas estruturais no restante do salão (lado direito, frente-direita, esquerda e fundo)
+      { ox: bx + 6.8,  oz: bz + 3.4,  dx:  0.76, dz: -0.65, len: 6.8, width: 0.024 },
+      { ox: bx + 9.2,  oz: bz - 2.6,  dx: -0.35, dz:  0.94, len: 6.0, width: 0.022 },
+      { ox: bx - 6.8,  oz: bz - 3.8,  dx:  0.62, dz: -0.78, len: 6.4, width: 0.023 },
+      { ox: bx + 1.5,  oz: bz + 7.2,  dx:  0.92, dz:  0.39, len: 5.8, width: 0.022 },
     ];
 
     const subsidences = [
-      { x: bx + 4.3, z: bz + 2.5, rad: 2.35, depth: 0.044 },
-      { x: bx - 3.0, z: bz + 2.9, rad: 2.05, depth: 0.038 },
-      { x: bx + 2.6, z: bz - 3.1, rad: 1.90, depth: 0.032 },
+      // Próximos à clareira do braseiro
+      { x: bx + 4.3,  z: bz + 2.5, rad: 2.55, depth: 0.048 },
+      { x: bx - 3.0,  z: bz + 2.9, rad: 2.25, depth: 0.040 },
+      { x: bx + 2.6,  z: bz - 3.1, rad: 2.15, depth: 0.036 },
+      // Distribuídos pelo restante do piso (onde a tocha revela ruína orgânica)
+      { x: bx + 8.6,  z: bz + 1.2, rad: 3.10, depth: 0.052 },
+      { x: bx + 6.2,  z: bz + 6.8, rad: 2.85, depth: 0.046 },
+      { x: bx + 5.8,  z: bz - 7.8, rad: 2.95, depth: 0.048 },
+      { x: bx - 7.6,  z: bz - 1.5, rad: 2.75, depth: 0.044 },
+      { x: bx - 2.2,  z: bz + 8.4, rad: 2.65, depth: 0.042 },
     ];
 
     // Campos contínuos de manchas compostas em coordenadas de mundo (sem repetição de tile!)
@@ -686,11 +699,11 @@
         const pathDist = Math.abs(Math.hypot(xCenter - (bx + 0.6), zCenter - (bz + 0.4)) - 3.35);
         const onPath = 1.0 - smoothstep(0.0, 1.35, pathDist);
 
-        // Recorte de pedaço faltando na quina: APENAS em pontos coerentes (perto de recalque ou perto do braseiro)
+        // Recorte de pedaço faltando na quina: coerente nos recalques, junto ao braseiro e em pontos de desgaste
         let workingPoly = poly;
         const shouldChipCorner =
-          (nearSubsidence > 0.35 && rand() < 0.42) ||
-          (dBrazier > 1.2 && dBrazier < 3.6 && rand() < 0.16);
+          (nearSubsidence > 0.26 && rand() < 0.48) ||
+          (dBrazier > 1.2 && dBrazier < 3.8 && rand() < 0.18);
 
         if (shouldChipCorner) {
           const cornerIdx = Math.floor(rand() * 4) * 2; // 0, 2, 4 ou 6
@@ -802,9 +815,9 @@
         const slateRgb = buildColor(SLATE_PALETTE[palIdx]);
         const sandRgb  = buildColor(SAND_PALETTE[palIdx]);
 
-        const baseTopY = 0.068 + (rand() - 0.5) * 0.022 - sinkY;
-        const baseTiltX = (rand() - 0.5) * 0.026 + subTiltX;
-        const baseTiltZ = (rand() - 0.5) * 0.026 + subTiltZ;
+        const baseTopY = 0.068 + (rand() - 0.5) * 0.032 - sinkY;
+        const baseTiltX = (rand() - 0.5) * 0.038 + subTiltX;
+        const baseTiltZ = (rand() - 0.5) * 0.038 + subTiltZ;
         // Pedras na trilha têm chanfro levemente mais gasto; fora dela mais vivo/lascado
         const bevelIn = 0.024 + onPath * 0.014;
         const bevelDrop = 0.018 + onPath * 0.006;
@@ -864,16 +877,119 @@
       metalness: 0.0,
       vertexColors: true,
     });
-    // Aplica variação individual de rugosidade por pedra (trilha mais lisa vs blocos ásperos/quebrados)
+    // Shader customizado: rugosidade por pedra + manchas contínuas em coordenadas de mundo + marca escura de arrasto
+    const dragOriginX = bx + 2.1; // parte superior-direita em relação ao braseiro na câmera isométrica
+    const dragOriginZ = bz - 2.3;
+
     stoneMat.onBeforeCompile = (shader) => {
+      shader.uniforms.uDragOrigin = { value: new THREE.Vector2(dragOriginX, dragOriginZ) };
+
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute float aRoughMul;\nvarying float vRoughMul;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRoughMul = aRoughMul;');
+        .replace(
+          '#include <common>',
+          '#include <common>\nattribute float aRoughMul;\nvarying float vRoughMul;\nvarying vec3 vStoneWorldPos;'
+        )
+        .replace(
+          '#include <begin_vertex>',
+          '#include <begin_vertex>\nvRoughMul = aRoughMul;\nvStoneWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;'
+        );
+
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying float vRoughMul;')
+        .replace(
+          '#include <common>',
+          `#include <common>
+          uniform vec2 uDragOrigin;
+          varying float vRoughMul;
+          varying vec3 vStoneWorldPos;
+
+          float stHash(vec2 p) {
+            return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+          }
+
+          float stNoise(vec2 p) {
+            vec2 i = floor(p);
+            vec2 f = fract(p);
+            f = f * f * (3.0 - 2.0 * f);
+            float a = stHash(i);
+            float b = stHash(i + vec2(1.0, 0.0));
+            float c = stHash(i + vec2(0.0, 1.0));
+            float d = stHash(i + vec2(1.0, 1.0));
+            return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+          }
+
+          float stFbm(vec2 p) {
+            float v = 0.0;
+            float a = 0.5;
+            for (int i = 0; i < 4; i++) {
+              v += a * stNoise(p);
+              p *= 2.03;
+              a *= 0.5;
+            }
+            return v;
+          }
+          `
+        )
+        .replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+          vec2 wp = vStoneWorldPos.xz;
+
+          // 1. Manchas contínuas e irregularidades orgânicas atravessando múltiplas pedras em todo o salão
+          float nMacro = stFbm(wp * 0.16 + vec2(3.7, -1.9));
+          float nMid   = stFbm(wp * 0.48 + vec2(-5.2, 4.1));
+          float nFine  = stNoise(wp * 2.15 + vec2(1.3, 7.4));
+
+          // Manchas de sujeira antiga / desgaste irregular que cruzam pedras e rejuntes
+          float grimePatch = smoothstep(0.46, 0.80, nMacro * 0.65 + nMid * 0.35);
+          float paleWear   = smoothstep(0.58, 0.86, stFbm(wp * 0.22 + vec2(-9.1, -6.3)));
+          float speck      = smoothstep(0.55, 0.90, nMid * 0.6 + nFine * 0.4);
+
+          diffuseColor.rgb *= mix(1.0, 0.54, grimePatch * 0.68);
+          diffuseColor.rgb *= mix(1.0, 1.18, paleWear * 0.38);
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.82, 0.78, 0.72), speck * 0.28);
+
+          // 2. Mancha escura de algo arrastado da parte superior-direita do braseiro até o escuro
+          vec2 dRel = wp - uDragOrigin;
+          vec2 dDir = normalize(vec2(0.46, -0.89)); // direção superior-direita na câmera isométrica
+          vec2 dPerp = vec2(-dDir.y, dDir.x);
+
+          float along = dot(dRel, dDir);
+          float across = dot(dRel, dPerp);
+
+          // Curva levemente sinuosa + perturbação orgânica nas bordas
+          float dragNoise = stFbm(vec2(along * 0.35, across * 0.85) + vec2(11.2, 2.7));
+          float curvedAcross = across - sin(along * 0.48) * 0.42 - (dragNoise - 0.5) * 0.52;
+
+          // Poça/mancha inicial mais larga onde começou a ser arrastado (along ~ -0.6..2.2)
+          float startPoolDist = length((dRel + vec2(0.15, 0.10)) * vec2(1.0, 0.85)) + (dragNoise - 0.5) * 0.55;
+          float startPool = 1.0 - smoothstep(0.45, 1.35, startPoolDist);
+
+          // Estrias paralelas irregulares de arrasto indo até o escuro (along = 0..22)
+          float alongEnv = smoothstep(-0.55, 0.45, along) * (1.0 - smoothstep(14.0, 22.0, along));
+          float trackWidth = mix(0.88, 0.52, clamp(along / 14.0, 0.0, 1.0));
+          float trackBody = 1.0 - smoothstep(trackWidth * 0.25, trackWidth, abs(curvedAcross));
+
+          // 3 sulcos/estrias alongadas (como corpo/tecido/dedos raspando na pedra)
+          float streakNoise = stNoise(vec2(along * 0.28, curvedAcross * 5.2 + 4.1));
+          float streaks = 0.45 + 0.55 * smoothstep(0.28, 0.76, streakNoise);
+          // Pequenas falhas onde a pedra era mais baixa/irregular
+          float breakup = smoothstep(0.20, 0.62, stNoise(wp * 1.15 + vec2(0.0, along * 0.12)) + 0.25 * (1.0 - clamp(along / 12.0, 0.0, 1.0)));
+
+          float dragMask = clamp(max(startPool * 0.92, alongEnv * trackBody * streaks * breakup * 0.96), 0.0, 1.0);
+          // Só aplica no topo das pedras (reduz na parede vertical para não parecer decalque artificial)
+          dragMask *= smoothstep(0.015, 0.045, vStoneWorldPos.y);
+
+          vec3 dragDarkCol = vec3(0.045, 0.020, 0.016); // mancha escura seca/oxidada (sangue seco/lodo)
+          diffuseColor.rgb = mix(diffuseColor.rgb, dragDarkCol, dragMask * 0.86);
+          `
+        )
         .replace(
           '#include <roughnessmap_fragment>',
-          '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor * vRoughMul, 0.48, 0.98);'
+          `#include <roughnessmap_fragment>
+          roughnessFactor = clamp(roughnessFactor * vRoughMul, 0.48, 0.98);
+          // A mancha de arrasto capta um leve brilho sombrio quando a tocha passa por cima
+          roughnessFactor = mix(roughnessFactor, max(0.38, roughnessFactor * 0.72), dragMask * 0.75);
+          `
         );
     };
 
