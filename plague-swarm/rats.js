@@ -18,19 +18,20 @@
     const tailFactors = [];
     const indices = [];
 
-    // 1. Perfil do corpo + cabeça + focinho (+Z frente, -Z trás)
+    // 1. Perfil anatômico do corpo + pescoço + cabeça + focinho (+Z frente, -Z trás)
     const bodyRings = [
-      { z: -0.42, rx: 0.02, ry: 0.02, cy: 0.07 },
-      { z: -0.34, rx: 0.13, ry: 0.10, cy: 0.11 },
-      { z: -0.18, rx: 0.17, ry: 0.135, cy: 0.14 },
-      { z: 0.02,  rx: 0.155, ry: 0.13, cy: 0.135 },
-      { z: 0.18,  rx: 0.115, ry: 0.10, cy: 0.12 },
-      { z: 0.31,  rx: 0.085, ry: 0.075, cy: 0.105 },
-      { z: 0.43,  rx: 0.032, ry: 0.028, cy: 0.085 },
-      { z: 0.48,  rx: 0.008, ry: 0.008, cy: 0.078 },
+      { z: -0.43, rx: 0.022, ry: 0.022, cy: 0.068 },
+      { z: -0.35, rx: 0.135, ry: 0.105, cy: 0.112 },
+      { z: -0.19, rx: 0.178, ry: 0.145, cy: 0.148 }, // garupa/dorso arqueado
+      { z: -0.02, rx: 0.162, ry: 0.138, cy: 0.142 },
+      { z: 0.11,  rx: 0.122, ry: 0.102, cy: 0.118 }, // leve depressão do pescoço
+      { z: 0.22,  rx: 0.112, ry: 0.098, cy: 0.122 }, // crânio
+      { z: 0.34,  rx: 0.078, ry: 0.068, cy: 0.104 },
+      { z: 0.44,  rx: 0.030, ry: 0.026, cy: 0.084 }, // focinho
+      { z: 0.49,  rx: 0.008, ry: 0.008, cy: 0.076 },
     ];
 
-    const radialSegs = 8;
+    const radialSegs = 10;
     const baseBodyIdx = 0;
 
     for (let r = 0; r < bodyRings.length; r++) {
@@ -203,6 +204,8 @@
 
         varying vec3 vWorldPos;
         varying vec3 vWorldNormal;
+        varying vec3 vWorldTangent;
+        varying vec3 vLocalPos;
         varying float vTail;
         varying float vTone;
         varying float vPile;
@@ -211,6 +214,7 @@
           vTail = aTail;
           vTone = aAnim.z;
           vPile = aAnim.w;
+          vLocalPos = position;
 
           vec3 pos = position;
           float phase = aAnim.x;
@@ -233,7 +237,9 @@
           vWorldPos = worldPos.xyz;
 
           mat3 instNormalMat = mat3(instanceMatrix);
-          vWorldNormal = normalize(mat3(modelMatrix) * instNormalMat * normal);
+          mat3 worldMat = mat3(modelMatrix) * instNormalMat;
+          vWorldNormal = normalize(worldMat * normal);
+          vWorldTangent = normalize(worldMat * vec3(0.0, 0.0, 1.0));
 
           gl_Position = projectionMatrix * viewMatrix * worldPos;
         }
@@ -255,57 +261,145 @@
 
         varying vec3 vWorldPos;
         varying vec3 vWorldNormal;
+        varying vec3 vWorldTangent;
+        varying vec3 vLocalPos;
         varying float vTail;
         varying float vTone;
         varying float vPile;
 
-        vec3 evalFireLight(vec3 lightPos, float power, float maxDist, vec3 lightCol, vec3 N, vec3 V, vec3 baseCol) {
+        float hash31(vec3 p) {
+          p = fract(p * 0.1031);
+          p += dot(p, p.yzx + 33.33);
+          return fract((p.x + p.y) * p.z);
+        }
+
+        float noise3(vec3 x) {
+          vec3 i = floor(x);
+          vec3 f = fract(x);
+          f = f * f * (3.0 - 2.0 * f);
+          return mix(
+            mix(mix(hash31(i + vec3(0,0,0)), hash31(i + vec3(1,0,0)), f.x),
+                mix(hash31(i + vec3(0,1,0)), hash31(i + vec3(1,1,0)), f.x), f.y),
+            mix(mix(hash31(i + vec3(0,0,1)), hash31(i + vec3(1,0,1)), f.x),
+                mix(hash31(i + vec3(0,1,1)), hash31(i + vec3(1,1,1)), f.x), f.y),
+            f.z
+          );
+        }
+
+        // GGX simplificado para especular orgânico (substitui Blinn-Phong plástico)
+        float ggxSpec(float NdotH, float rough) {
+          float a = rough * rough;
+          float a2 = a * a;
+          float d = (NdotH * NdotH) * (a2 - 1.0) + 1.0;
+          return a2 / max(0.001, 3.14159 * d * d);
+        }
+
+        vec3 evalFireLight(
+          vec3 lightPos, float power, float maxDist, vec3 lightCol,
+          vec3 N, vec3 V, vec3 baseCol, float rough, float wetSheen, float earOrTail, float ao
+        ) {
           if (power <= 0.001) return vec3(0.0);
           vec3 Lvec = lightPos - vWorldPos;
           float dist = length(Lvec);
           vec3 L = Lvec / max(0.001, dist);
 
-          float atten = 1.0 / (1.0 + 0.085 * dist * dist);
-          float edgeFade = smoothstep(maxDist * 1.45, maxDist * 0.25, dist);
+          float atten = 1.0 / (1.0 + 0.08 * dist * dist);
+          float edgeFade = smoothstep(maxDist * 1.48, maxDist * 0.22, dist);
           float falloff = atten * edgeFade * power;
 
-          float diff = max(dot(N, L), 0.0);
-          // Especular úmido/oleoso forte nos dorsos e caudas (assinatura visual de A Plague Tale)
+          float NdotL = max(dot(N, L), 0.0);
+          float NdotV = max(dot(N, V), 0.001);
           vec3 H = normalize(L + V);
-          float specPow = mix(22.0, 36.0, vTail);
-          float spec = pow(max(dot(N, H), 0.0), specPow) * mix(0.65, 0.95, vTail);
+          float NdotH = max(dot(N, H), 0.0);
+          float VdotH = max(dot(V, H), 0.0);
 
-          // Rim light quente contornando a silhueta dos ratos na borda da luz
-          float rim = pow(1.0 - max(dot(N, V), 0.0), 2.4) * max(0.15, dot(N, L) * 0.5 + 0.5);
+          // Fresnel Schlick (dielétrico orgânico F0 = 0.04)
+          float F = 0.04 + 0.96 * pow(1.0 - VdotH, 5.0);
+          float spec = ggxSpec(NdotH, rough) * F * NdotL * (0.45 + wetSheen * 0.85);
 
-          return (baseCol * diff * 1.45 + lightCol * (spec * 0.82 + rim * 0.42)) * lightCol * falloff;
+          // Sheen fibroso de pelo iluminado de raspão pelo fogo
+          float sheen = pow(1.0 - NdotV, 3.2) * (0.25 + 0.75 * NdotL) * (0.32 + wetSheen * 0.35);
+
+          // Translucidez avermelhada sutil (SSS) nas orelhas e cauda quando contraluz
+          float backLight = pow(max(0.0, dot(V, -L)), 2.5) * earOrTail * 0.32;
+          vec3 sssCol = vec3(0.85, 0.20, 0.08) * backLight;
+
+          vec3 diffuse = baseCol * NdotL * 1.35 * ao;
+          vec3 specCol = mix(lightCol, vec3(1.0, 0.78, 0.52), 0.35) * (spec + sheen * 0.42);
+          return (diffuse + specCol + sssCol) * lightCol * falloff;
         }
 
         void main() {
-          vec3 N = normalize(vWorldNormal);
+          vec3 geomN = normalize(vWorldNormal);
+          vec3 rawT = vWorldTangent - geomN * dot(vWorldTangent, geomN);
+          float tLen = length(rawT);
+          vec3 T = tLen > 0.001 ? (rawT / tLen) : normalize(cross(geomN, abs(geomN.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
+          vec3 B = normalize(cross(geomN, T));
           vec3 V = normalize(cameraPosition - vWorldPos);
 
-          // Pelo escuro amarronzado/carvão com variação individual; cauda ligeiramente mais clara/rosada-suja
-          vec3 furDark = vec3(0.07, 0.055, 0.05);
-          vec3 furBrown = vec3(0.16, 0.11, 0.085);
-          vec3 tailCol = vec3(0.26, 0.17, 0.13);
-          vec3 baseCol = mix(mix(furDark, furBrown, vTone), tailCol, smoothstep(0.15, 0.7, vTail));
+          // Micro-textura procedural de PELO DIRECIONAL (fios alongados no eixo Z) vs ANÉIS NA CAUDA
+          float isTail = smoothstep(0.16, 0.25, vTail);
+          float isEar = smoothstep(0.10, 0.15, vTail) * (1.0 - isTail);
 
-          // Luz ambiente de cripta muito sutil (fria, para destacar silhueta no escuro)
+          // Coordenadas anisótropas para fios de pelo (curtos lateralmente, alongados ao longo do corpo)
+          vec3 furCoord = vec3(vLocalPos.x * 58.0, vLocalPos.y * 58.0, vLocalPos.z * 16.0) + vec3(vTone * 19.0);
+          float furStrand = noise3(furCoord);
+          float furTuft = noise3(vec3(vLocalPos.x * 22.0, vLocalPos.y * 22.0, vLocalPos.z * 9.0) + vec3(vTone * 7.0));
+          float furShiftT = noise3(furCoord + vec3(0.0, 0.0, 0.65));
+          float furShiftB = noise3(furCoord + vec3(0.65, 0.0, 0.0));
+
+          // Anéis sutis de pele na cauda
+          float tailRings = sin(vLocalPos.z * 105.0 + furTuft * 2.5) * 0.5 + 0.5;
+          float tailBump = cos(vLocalPos.z * 105.0 + furTuft * 2.5);
+
+          // Perturbação real da normal (bump mapping procedural que elimina o aspecto plástico)
+          float bumpT = mix((furStrand - furShiftT) * 1.15, tailBump * 0.35, isTail);
+          float bumpB = mix((furStrand - furShiftB) * 1.35, (furTuft - 0.5) * 0.25, isTail);
+          vec3 N = normalize(geomN + T * bumpT * 0.42 + B * bumpB * 0.48);
+
+          // Variação orgânica de cor do pelo (carvão, marrom-sépia sujo, dorso mais escuro, flancos gastos)
+          vec3 furCharcoal = vec3(0.045, 0.038, 0.036);
+          vec3 furBrown    = vec3(0.135, 0.088, 0.064);
+          vec3 furDusty    = vec3(0.175, 0.132, 0.102);
+          vec3 furCol = mix(furCharcoal, furBrown, vTone);
+          furCol = mix(furCol, furDusty, smoothstep(0.55, 0.92, furTuft) * 0.42);
+          // Sombreamento fino entre mechas de pelo
+          furCol *= (0.68 + 0.52 * furStrand);
+
+          // Cor da orelha (pele escura levemente rosada-amarronzada) e da cauda (anéis sujos)
+          vec3 earCol  = vec3(0.16, 0.095, 0.082);
+          vec3 tailCol = vec3(0.22, 0.135, 0.105) * (0.78 + 0.34 * tailRings);
+
+          vec3 baseCol = mix(furCol, earCol, isEar);
+          baseCol = mix(baseCol, tailCol, isTail);
+
+          // Rugosidade variável por mecha de pelo (quebra reflexos lisos de plástico!)
+          float furRough = mix(0.84, 0.42, smoothstep(0.35, 0.85, furStrand * 0.7 + furTuft * 0.3));
+          float rough = mix(furRough, 0.44, isTail);
+          float wetSheen = mix(smoothstep(0.42, 0.88, furTuft), 0.78, isTail);
+
+          // Oclusão Ambiental (AO) de contato com o chão + profundidade de camadas na massa
+          float groundAO = smoothstep(0.015, 0.145, vLocalPos.y);
+          float crowdAO = mix(0.46, 1.0, clamp(vPile * 0.85 + 0.32, 0.0, 1.0));
+          float ao = mix(0.24, 1.0, groundAO) * crowdAO;
+
+          // Luz ambiente de cripta (fria e sutil, mais forte no topo da massa empilhada)
           float hemi = N.y * 0.5 + 0.5;
-          float topRim = pow(1.0 - max(dot(N, V), 0.0), 3.0) * max(0.0, N.y);
-          vec3 ambient = baseCol * mix(vec3(0.05, 0.055, 0.08), vec3(0.16, 0.19, 0.25), hemi)
-                       + vec3(0.04, 0.05, 0.075) * topRim * (1.0 + vPile * 1.2);
+          float topRim = pow(1.0 - max(dot(N, V), 0.0), 3.2) * max(0.0, N.y);
+          vec3 ambient = baseCol * mix(vec3(0.035, 0.04, 0.06), vec3(0.14, 0.17, 0.23), hemi) * ao
+                       + vec3(0.035, 0.045, 0.07) * topRim * (0.55 + vPile * 1.15) * ao;
+
+          float earOrTail = max(isEar, isTail * 0.65);
 
           vec3 col = ambient;
-          col += evalFireLight(uBrazierPos, uBrazierPower * 2.5, uBrazierRadius, vec3(1.0, 0.52, 0.18), N, V, baseCol);
-          col += evalFireLight(uTorchPos,   uTorchPower * 2.2,   uTorchRadius,   vec3(1.0, 0.58, 0.22), N, V, baseCol);
-          col += evalFireLight(uFlintPos,   uFlintPower * 2.6,   6.0,            vec3(1.0, 0.85, 0.48), N, V, baseCol);
+          col += evalFireLight(uBrazierPos, uBrazierPower * 3.0, uBrazierRadius, vec3(1.0, 0.50, 0.16), N, V, baseCol, rough, wetSheen, earOrTail, ao);
+          col += evalFireLight(uTorchPos,   uTorchPower * 2.6,   uTorchRadius,   vec3(1.0, 0.56, 0.20), N, V, baseCol, rough, wetSheen, earOrTail, ao);
+          col += evalFireLight(uFlintPos,   uFlintPower * 2.8,   6.2,            vec3(1.0, 0.84, 0.46), N, V, baseCol, rough, wetSheen, earOrTail, ao);
 
           // Fog exponencial suave para fundir as bordas na escuridão
           float camDist = length(cameraPosition - vWorldPos);
           float fogFactor = 1.0 - exp(-uFogDensity * uFogDensity * camDist * camDist);
-          col = mix(col, uFogColor, clamp(fogFactor * 0.72, 0.0, 0.85));
+          col = mix(col, uFogColor, clamp(fogFactor * 0.72, 0.0, 0.86));
 
           gl_FragColor = vec4(col, 1.0);
         }
