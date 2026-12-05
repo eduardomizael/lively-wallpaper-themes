@@ -522,6 +522,7 @@
     }
     if (allHit) {
       swarm.setFrustumQuad(cornerWorld[0], cornerWorld[1], cornerWorld[2], cornerWorld[3]);
+      sceneProps.setFrustumQuad(cornerWorld[0], cornerWorld[1], cornerWorld[2], cornerWorld[3]);
     }
   }
   window.addEventListener('resize', handleResize);

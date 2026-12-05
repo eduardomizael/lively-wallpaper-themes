@@ -476,6 +476,9 @@
         dragVx: 0,
         dragVz: 0,
         dragCooldown: 0,
+        enterTargetX: 0,
+        enterTargetZ: 0,
+        enterSpeed: 1.5,
         age: 0,
       });
     }
@@ -506,47 +509,122 @@
       f.age = 0;
     }
 
-    function trySpawnRandomFragment(brazierRad) {
-      let slot = null;
-      let activeCount = 0;
+    // Quadrilátero exato da área visível da câmera no plano y = 0 (atualizado via setFrustumQuad)
+    let frustumPts = [
+      new THREE.Vector3(-13.0, 0, -8.5), // TL
+      new THREE.Vector3( 13.0, 0, -8.5), // TR
+      new THREE.Vector3( 13.0, 0,  8.5), // BR
+      new THREE.Vector3(-13.0, 0,  8.5), // BL
+    ];
+    let frustumCenterX = 0;
+    let frustumCenterZ = 0;
+
+    // Limite máximo de fragmentos soltos/entrando simultaneamente no cenário (nunca se empilham indefinidamente!)
+    const MAX_SCENARIO_FRAGMENTS = 7;
+
+    function countScenarioFragments() {
+      let c = 0;
       for (let i = 0; i < fragments.length; i++) {
-        if (fragments[i].location !== 'inactive') activeCount++;
-        else if (!slot) slot = fragments[i];
+        const loc = fragments[i].location;
+        if (loc === 'ground' || loc === 'entering' || loc === 'thrown') c++;
       }
-      if (!slot || activeCount >= 9) return false;
+      return c;
+    }
 
-      // Sorteia uniformemente por TODA a área visível do piso (evitando aglomerar nos mesmos pontos!)
-      const minClearance = Math.max(4.4, (brazierRad || 4.5) + 0.8);
-      for (let tries = 0; tries < 28; tries++) {
-        const fx = -12.4 + Math.random() * 24.8;
-        const fz = -7.4 + Math.random() * 15.2;
-        const distBrazier = Math.hypot(fx - bx, fz - bz);
-        if (distBrazier < minClearance) continue;
+    function findInactiveFragmentSlot() {
+      for (let i = 0; i < fragments.length; i++) {
+        if (fragments[i].location === 'inactive') return fragments[i];
+      }
+      return null;
+    }
 
-        // Evita nascer colado em outro fragmento já existente no chão
+    // Nasce FORA das 4 bordas visíveis da câmera e entra arrastado pelos ratos até dentro da tela!
+    function trySpawnEnteringFragment(brazierRad) {
+      if (countScenarioFragments() >= MAX_SCENARIO_FRAGMENTS) return false;
+      const slot = findInactiveFragmentSlot();
+      if (!slot) return false;
+
+      const minClearance = Math.max(5.0, (brazierRad || 4.5) + 1.2);
+      for (let tries = 0; tries < 20; tries++) {
+        // Sorteia uma das 4 bordas reais do frustum (Norte, Leste, Sul, Oeste)
+        const edgeIdx = Math.floor(Math.random() * 4);
+        const pA = frustumPts[edgeIdx];
+        const pB = frustumPts[(edgeIdx + 1) % 4];
+        const tEdge = 0.12 + Math.random() * 0.76;
+        const ex = pA.x + (pB.x - pA.x) * tEdge;
+        const ez = pA.z + (pB.z - pA.z) * tEdge;
+
+        // Direção apontando de fora da borda para o centro da tela
+        const toCenterX = frustumCenterX - ex;
+        const toCenterZ = frustumCenterZ - ez;
+        const tcLen = Math.hypot(toCenterX, toCenterZ) || 1.0;
+        const inX = toCenterX / tcLen;
+        const inZ = toCenterZ / tcLen;
+
+        // Posição inicial GARANTIDAMENTE fora da vista (+2.2u a +3.4u além da borda)
+        const outMargin = 2.2 + Math.random() * 1.2;
+        const startX = ex - inX * outMargin;
+        const startZ = ez - inZ * outMargin;
+
+        // Profundidade aleatória para dentro da área visível onde os ratos vão largar o fragmento
+        const inDepth = 2.2 + Math.random() * 6.2;
+        const jitterT = (Math.random() - 0.5) * 3.0;
+        const targetX = ex + inX * inDepth - inZ * jitterT;
+        const targetZ = ez + inZ * inDepth + inX * jitterT;
+
+        // Nunca mira perto/em cima do braseiro!
+        if (Math.hypot(targetX - bx, targetZ - bz) < minClearance) continue;
+
+        // Evita aglomerar em cima de outro fragmento já existente
         let tooClose = false;
         for (let i = 0; i < fragments.length; i++) {
           const other = fragments[i];
-          if (other.location !== 'ground') continue;
-          if (Math.hypot(fx - other.pos.x, fz - other.pos.z) < 3.4) {
+          if (other.location !== 'ground' && other.location !== 'entering') continue;
+          const ox = other.location === 'entering' ? other.enterTargetX : other.pos.x;
+          const oz = other.location === 'entering' ? other.enterTargetZ : other.pos.z;
+          if (Math.hypot(targetX - ox, targetZ - oz) < 3.4) {
             tooClose = true;
             break;
           }
         }
         if (tooClose) continue;
 
-        spawnFragmentAt(slot, fx, fz);
+        const potency = 0.60 + Math.random() * 0.85;
+        applyFragmentVisual(slot, Math.random() < 0.5 ? 'wood' : 'coal', potency);
+        slot.location = 'entering';
+        slot.pos.set(startX, slot.type === 'coal' ? 0.11 : 0.07, startZ);
+        slot.enterTargetX = targetX;
+        slot.enterTargetZ = targetZ;
+        slot.enterSpeed = 1.15 + Math.random() * 0.95;
+        slot.vel.set(0, 0, 0);
+        slot.rotY = Math.random() * Math.PI * 2;
+        slot.dragTimer = 0;
+        slot.dragCooldown = 2.5 + Math.random() * 3.0;
+        slot.mesh.position.copy(slot.pos);
+        slot.mesh.rotation.set(0.08, slot.rotY, 0.05);
+        slot.mesh.visible = true;
+        slot.age = 0;
         return true;
       }
       return false;
     }
 
-    // Já inicia com 5 fragmentos espalhados nas regiões escuras para exploração imediata
-    for (let k = 0; k < 5; k++) {
-      trySpawnRandomFragment(4.6);
+    // Tempo entre aparecimentos é sempre VARIÁVEL (entre 6s e 20s)
+    function rollNextSpawnDelay() {
+      return 6.0 + Math.random() * 14.0;
     }
 
-    let spawnTimer = 5.5 + Math.random() * 4.5;
+    // Começa com apenas 3 fragmentos escondidos no escuro profundo (bem longe do braseiro);
+    // os demais vão sendo trazidos de fora da tela pelos ratos em intervalos variáveis!
+    for (let k = 0; k < 3; k++) {
+      const slot = findInactiveFragmentSlot();
+      if (!slot) break;
+      const ang = (k / 3) * Math.PI * 2 + Math.random() * 1.2;
+      const dist = 6.5 + Math.random() * 4.2;
+      spawnFragmentAt(slot, bx + Math.cos(ang) * dist, bz + Math.sin(ang) * dist);
+    }
+
+    let spawnTimer = 4.0 + Math.random() * 8.0;
     const meatHitTargets = [hangingMeatMesh, hookCurve, hookStem];
     const chestHitTargets = [chestBody, chestLid, chestLidCrown, lockPlate];
 
@@ -557,6 +635,16 @@
       chestGroup,
       chestSlots,
       fragments,
+
+      setFrustumQuad(tl, tr, br, bl) {
+        if (!tl || !tr || !br || !bl) return;
+        frustumPts[0].copy(tl);
+        frustumPts[1].copy(tr);
+        frustumPts[2].copy(br);
+        frustumPts[3].copy(bl);
+        frustumCenterX = (tl.x + tr.x + br.x + bl.x) * 0.25;
+        frustumCenterZ = (tl.z + tr.z + br.z + bl.z) * 0.25;
+      },
 
       setOnChestChange(cb) {
         onChestChangeCb = cb;
@@ -685,7 +773,7 @@
         let bestDist = 0.92;
         for (let i = 0; i < fragments.length; i++) {
           const f = fragments[i];
-          if (f.location !== 'ground') continue;
+          if (f.location !== 'ground' && f.location !== 'entering') continue;
           const d = Math.hypot(worldX - f.pos.x, worldZ - f.pos.z);
           if (d < bestDist) {
             bestDist = d;
@@ -721,6 +809,17 @@
         if (Math.random() < dt * 0.72) {
           let dx = dirX;
           let dz = dirZ;
+          // Nunca empurra o fragmento para cima do braseiro!
+          const toBx = bx - f.pos.x;
+          const toBz = bz - f.pos.z;
+          const dB = Math.hypot(toBx, toBz) || 1.0;
+          if (dB < 3.4) {
+            const dotB = (dx * toBx + dz * toBz) / dB;
+            if (dotB > 0) {
+              dx -= (toBx / dB) * (dotB + 0.65);
+              dz -= (toBz / dB) * (dotB + 0.65);
+            }
+          }
           // Se estiver muito perto da borda da tela, puxa suavemente de volta para a área visível
           if (f.pos.x > 11.2 && dx > 0) dx = -Math.abs(dx) - 0.35;
           if (f.pos.x < -11.2 && dx < 0) dx = Math.abs(dx) + 0.35;
@@ -793,11 +892,11 @@
           }
         }
 
-        // 2. Spawner periódico de novos fragmentos de carvão/madeira pelo cenário
+        // 2. Spawner em intervalos VARIÁVEIS (6s..20s) trazendo fragmentos de fora da tela até o limite máximo!
         spawnTimer -= dt;
         if (spawnTimer <= 0) {
-          spawnTimer = 7.5 + Math.random() * 6.5;
-          trySpawnRandomFragment(brazier ? brazier.effectiveRadius : 4.5);
+          spawnTimer = rollNextSpawnDelay();
+          trySpawnEnteringFragment(brazier ? brazier.effectiveRadius : 4.5);
         }
 
         // 2B. Animação da tampa do baú e sequência de depósito de fragmento
@@ -862,6 +961,28 @@
           const f = fragments[i];
           if (f.location === 'inactive' || f.location === 'to_chest') continue;
           f.age += dt;
+
+          if (f.location === 'entering') {
+            // Fragmento entrando de fora da tela sendo arrastado organicamente pelos ratos!
+            const dx = f.enterTargetX - f.pos.x;
+            const dz = f.enterTargetZ - f.pos.z;
+            const dist = Math.hypot(dx, dz);
+            // Pequenos trancos orgânicos de arraste (como se empurrado por ratos no escuro)
+            const tugPulse = 0.55 + 0.45 * Math.sin(time * 5.8 + f.id * 2.3);
+            const step = f.enterSpeed * tugPulse * dt;
+            if (dist <= step + 0.15) {
+              f.pos.x = f.enterTargetX;
+              f.pos.z = f.enterTargetZ;
+              f.location = 'ground';
+            } else {
+              f.pos.x += (dx / dist) * step;
+              f.pos.z += (dz / dist) * step;
+              f.rotY += dt * 1.8 * tugPulse;
+            }
+            f.mesh.position.copy(f.pos);
+            f.mesh.rotation.set(0.08, f.rotY, 0.05);
+            continue;
+          }
 
           if (f.location === 'to_brazier') {
             // Animação dedicada do fragmento caindo dentro do braseiro!
@@ -940,26 +1061,20 @@
             if (f.dragTimer > 0) {
               f.dragTimer = Math.max(0, f.dragTimer - dt);
               const easeOut = Math.min(1.0, f.dragTimer / 0.25);
-              f.pos.x += f.dragVx * easeOut * dt;
-              f.pos.z += f.dragVz * easeOut * dt;
-              f.pos.x = Math.max(-12.8, Math.min(12.8, f.pos.x));
-              f.pos.z = Math.max(-7.8, Math.min(8.2, f.pos.z));
+              const nx = Math.max(-12.8, Math.min(12.8, f.pos.x + f.dragVx * easeOut * dt));
+              const nz = Math.max(-7.8, Math.min(8.2, f.pos.z + f.dragVz * easeOut * dt));
+              // Garante que o arraste dos ratos NUNCA empurre um fragmento para cima do braseiro!
+              if (Math.hypot(nx - bx, nz - bz) >= 2.45) {
+                f.pos.x = nx;
+                f.pos.z = nz;
+              } else {
+                f.dragTimer = 0;
+              }
               f.rotY += dt * 2.4 * easeOut;
             } else if (f.dragCooldown > 0) {
               f.dragCooldown = Math.max(0, f.dragCooldown - dt);
             }
 
-            // Se já estiver pousado muito perto do centro do braseiro (< 1.28u), consome como combustível
-            if (brazier) {
-              const dB = Math.hypot(f.pos.x - bx, f.pos.z - bz);
-              if (dB < 1.28) {
-                brazier.feedFuel(f.type, f.potency);
-                torchApi.emitFlintSparks(bx, 1.15, bz, true);
-                f.location = 'inactive';
-                f.mesh.visible = false;
-                continue;
-              }
-            }
             f.mesh.position.copy(f.pos);
             f.mesh.rotation.set(0.08, f.rotY, 0.05);
           }
