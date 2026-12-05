@@ -97,15 +97,34 @@
   // Baú 3D (6 slots), Poste Alto de Carne e Fragmentos de Carvão/Madeira
   const sceneProps = window.PlagueProps.createSceneProps(scene, brazierPos, torch, baitSystem);
 
-  // Interface da janela de 6 slots do baú
+  // Interface da janela rústica de 6 slots do baú (ZERO texto — apenas ilustrações orgânicas dos fragmentos!)
   const chestModalEl = document.getElementById('chest-modal');
   const chestSlotsEl = document.getElementById('chest-slots');
   const chestCloseEl = document.getElementById('chest-close');
 
-  function formatPotencySize(potency) {
-    if (potency >= 1.18) return 'Grande';
-    if (potency <= 0.85) return 'Pequeno';
-    return 'Médio';
+  function buildRusticItemSvg(type, potency) {
+    const scale = (0.78 + Math.max(0, Math.min(1, (potency - 0.6) / 0.85)) * 0.36).toFixed(2);
+    if (type === 'wood') {
+      return (
+        `<svg class="chest-item-svg" width="58" height="46" viewBox="0 0 64 52" style="transform:scale(${scale})">` +
+        `<path d="M8 34 L16 26 L44 12 L56 15 L53 23 L48 25 L24 39 L12 41 Z" fill="#6f5032" stroke="#2d1e12" stroke-width="2" stroke-linejoin="round"/>` +
+        `<path d="M16 26 L44 12 L51 15 L23 30 Z" fill="#8f6b45" opacity="0.85"/>` +
+        `<path d="M19 31 L42 19 M25 34 L48 21 M14 35 L29 27" stroke="#3b2615" stroke-width="1.6" stroke-linecap="round"/>` +
+        `<path d="M51 15 L56 15 L54 21 L49 22 Z" fill="#a8845a"/>` +
+        `<ellipse cx="32" cy="27" rx="3.2" ry="1.8" transform="rotate(-26 32 27)" fill="#462e1a"/>` +
+        `</svg>`
+      );
+    }
+    return (
+      `<svg class="chest-item-svg" width="52" height="48" viewBox="0 0 56 52" style="transform:scale(${scale})">` +
+      `<polygon points="14,38 9,24 18,12 34,9 46,18 44,33 33,42 20,42" fill="#232022" stroke="#0c0a0b" stroke-width="2" stroke-linejoin="round"/>` +
+      `<polygon points="18,12 34,9 36,21 20,23" fill="#363235"/>` +
+      `<polygon points="34,9 46,18 41,28 36,21" fill="#2b272a"/>` +
+      `<polygon points="9,24 20,23 23,35 14,38" fill="#181618"/>` +
+      `<polygon points="20,23 36,21 41,28 33,42 23,35" fill="#1d1a1c"/>` +
+      `<path d="M20 23 L36 21 M23 35 L33 42 M18 12 L20 23" stroke="#494245" stroke-width="1.1" opacity="0.6"/>` +
+      `</svg>`
+    );
   }
 
   function renderChestModal(slots, isOpen) {
@@ -120,14 +139,7 @@
       slotBtn.className = 'chest-slot' + (item ? ' filled' : '');
       slotBtn.dataset.slotIndex = String(i);
       if (item) {
-        const iconClass = item.type === 'wood' ? 'chest-icon-wood' : 'chest-icon-coal';
-        const label = item.type === 'wood' ? 'Madeira' : 'Carvão';
-        slotBtn.innerHTML =
-          `<div class="${iconClass}"></div>` +
-          `<div class="chest-slot-label">${label}</div>` +
-          `<div class="chest-slot-size">${formatPotencySize(item.potency)}</div>`;
-      } else {
-        slotBtn.innerHTML = '<span class="chest-slot-empty">Vazio</span>';
+        slotBtn.innerHTML = buildRusticItemSvg(item.type, item.potency);
       }
 
       slotBtn.addEventListener('pointerdown', (ev) => {
@@ -144,6 +156,9 @@
   }
 
   sceneProps.setOnChestChange(renderChestModal);
+  if (sceneProps.isChestOpen()) {
+    renderChestModal(sceneProps.chestSlots, true);
+  }
   if (chestCloseEl) {
     chestCloseEl.addEventListener('pointerdown', (ev) => {
       ev.stopPropagation();

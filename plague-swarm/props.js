@@ -223,70 +223,182 @@
       roughness: 0.95,
       metalness: 0.0,
     });
-    const chestDarkInteriorMat = new THREE.MeshStandardMaterial({
-      color: 0x14100d,
-      roughness: 0.98,
-      metalness: 0.0,
+    // Interior escuro fosco (MeshLambertMaterial = zero reflexo especular, profundidade real!)
+    const chestDarkInteriorMat = new THREE.MeshLambertMaterial({
+      color: 0x070505,
+    });
+    const chestWallInnerMat = new THREE.MeshLambertMaterial({
+      color: 0x16100c,
     });
 
-    // Corpo inferior do baú
-    const chestBody = new THREE.Mesh(
-      torchApi.roughenGeometry(new THREE.BoxGeometry(1.16, 0.54, 0.72, 4, 3, 3), 0.012, 0.008, 0.012),
-      chestWoodMat
-    );
-    chestBody.position.set(0, 0.27, 0);
-    chestBody.castShadow = true;
-    chestBody.receiveShadow = true;
+    // Corpo inferior OCO com 4 paredes reais e cavidade funda escura!
+    const chestBody = new THREE.Group();
     chestGroup.add(chestBody);
 
-    // Fundo escuro interno visível quando a tampa abre
-    const chestInterior = new THREE.Mesh(new THREE.PlaneGeometry(1.02, 0.58), chestDarkInteriorMat);
-    chestInterior.rotation.x = -Math.PI / 2;
-    chestInterior.position.set(0, 0.542, 0);
-    chestGroup.add(chestInterior);
+    const wallThick = 0.085;
+    const bodyH = 0.54;
+    const bodyW = 1.18;
+    const bodyD = 0.74;
 
-    // Faixas verticais de ferro enferrujado no corpo do baú
-    for (let s = -1; s <= 1; s++) {
-      const band = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.55, 0.75), rustedIronMat);
-      band.position.set(s * 0.38, 0.275, 0);
-      band.castShadow = true;
-      chestGroup.add(band);
+    // Fundo rebaixado da cavidade (bem lá embaixo, em y = 0.08!)
+    const chestBottom = new THREE.Mesh(new THREE.BoxGeometry(bodyW - 0.02, 0.08, bodyD - 0.02), chestDarkInteriorMat);
+    chestBottom.position.set(0, 0.04, 0);
+    chestBottom.receiveShadow = true;
+    chestBody.add(chestBottom);
+
+    // Plano negro profundo no fundo interno para reforçar a escuridão da cavidade
+    const chestDeepVoid = new THREE.Mesh(new THREE.PlaneGeometry(bodyW - wallThick * 2.02, bodyD - wallThick * 2.02), chestDarkInteriorMat);
+    chestDeepVoid.rotation.x = -Math.PI / 2;
+    chestDeepVoid.position.set(0, 0.085, 0);
+    chestBody.add(chestDeepVoid);
+
+    // Parede frontal e traseira (com espessura real!)
+    const frontWall = new THREE.Mesh(
+      torchApi.roughenGeometry(new THREE.BoxGeometry(bodyW, bodyH, wallThick, 4, 3, 1), 0.009, 0.007, 0.006),
+      chestWoodMat
+    );
+    frontWall.position.set(0, bodyH * 0.5, (bodyD - wallThick) * 0.5);
+    frontWall.castShadow = true;
+    frontWall.receiveShadow = true;
+    chestBody.add(frontWall);
+
+    const backWall = new THREE.Mesh(
+      torchApi.roughenGeometry(new THREE.BoxGeometry(bodyW, bodyH, wallThick, 4, 3, 1), 0.009, 0.007, 0.006),
+      chestWoodMat
+    );
+    backWall.position.set(0, bodyH * 0.5, -(bodyD - wallThick) * 0.5);
+    backWall.castShadow = true;
+    backWall.receiveShadow = true;
+    chestBody.add(backWall);
+
+    // Paredes laterais esquerda e direita
+    const sideWallGeom = torchApi.roughenGeometry(
+      new THREE.BoxGeometry(wallThick, bodyH, bodyD - wallThick * 1.9, 1, 3, 3),
+      0.006, 0.007, 0.009
+    );
+    const leftWall = new THREE.Mesh(sideWallGeom, chestWoodMat);
+    leftWall.position.set(-(bodyW - wallThick) * 0.5, bodyH * 0.5, 0);
+    leftWall.castShadow = true;
+    leftWall.receiveShadow = true;
+    chestBody.add(leftWall);
+
+    const rightWall = new THREE.Mesh(sideWallGeom, chestWoodMat);
+    rightWall.position.set((bodyW - wallThick) * 0.5, bodyH * 0.5, 0);
+    rightWall.castShadow = true;
+    rightWall.receiveShadow = true;
+    chestBody.add(rightWall);
+
+    // Revestimento interno escuro nas 4 paredes internas da cavidade
+    const innerBack = new THREE.Mesh(new THREE.PlaneGeometry(bodyW - wallThick * 2.02, bodyH - 0.08), chestWallInnerMat);
+    innerBack.position.set(0, bodyH * 0.5 + 0.02, -(bodyD * 0.5 - wallThick - 0.004));
+    chestBody.add(innerBack);
+
+    const innerFront = new THREE.Mesh(new THREE.PlaneGeometry(bodyW - wallThick * 2.02, bodyH - 0.08), chestWallInnerMat);
+    innerFront.rotation.y = Math.PI;
+    innerFront.position.set(0, bodyH * 0.5 + 0.02, bodyD * 0.5 - wallThick - 0.004);
+    chestBody.add(innerFront);
+
+    const innerLeft = new THREE.Mesh(new THREE.PlaneGeometry(bodyD - wallThick * 2.02, bodyH - 0.08), chestWallInnerMat);
+    innerLeft.rotation.y = Math.PI / 2;
+    innerLeft.position.set(-(bodyW * 0.5 - wallThick - 0.004), bodyH * 0.5 + 0.02, 0);
+    chestBody.add(innerLeft);
+
+    const innerRight = new THREE.Mesh(new THREE.PlaneGeometry(bodyD - wallThick * 2.02, bodyH - 0.08), chestWallInnerMat);
+    innerRight.rotation.y = -Math.PI / 2;
+    innerRight.position.set(bodyW * 0.5 - wallThick - 0.004, bodyH * 0.5 + 0.02, 0);
+    chestBody.add(innerRight);
+
+    // Faixas verticais de ferro enferrujado APENAS nas faces externas (sem cruzar a boca aberta!)
+    for (let s = -1; s <= 1; s += 2) {
+      const fBand = new THREE.Mesh(new THREE.BoxGeometry(0.08, bodyH + 0.01, 0.024), rustedIronMat);
+      fBand.position.set(s * 0.36, bodyH * 0.5, bodyD * 0.5 + 0.008);
+      chestBody.add(fBand);
+
+      const bBand = new THREE.Mesh(new THREE.BoxGeometry(0.08, bodyH + 0.01, 0.024), rustedIronMat);
+      bBand.position.set(s * 0.36, bodyH * 0.5, -(bodyD * 0.5 + 0.008));
+      chestBody.add(bBand);
+
+      // Alças laterais de ferro enferrujado
+      const handle = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.016, 6, 12), rustedIronMat);
+      handle.rotation.y = Math.PI / 2;
+      handle.position.set(s * (bodyW * 0.5 + 0.018), 0.30, 0);
+      chestBody.add(handle);
     }
 
-    // Fechadura frontal rústica
-    const lockPlate = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.18, 0.045), rustedIronMat);
-    lockPlate.position.set(0, 0.44, 0.37);
-    chestGroup.add(lockPlate);
+    // Cantoneiras de ferro nos 4 cantos do baú
+    for (let sx = -1; sx <= 1; sx += 2) {
+      for (let sz = -1; sz <= 1; sz += 2) {
+        const corner = new THREE.Mesh(new THREE.BoxGeometry(0.065, bodyH + 0.015, 0.065), rustedIronMat);
+        corner.position.set(sx * (bodyW * 0.5 - 0.015), bodyH * 0.5, sz * (bodyD * 0.5 - 0.015));
+        chestBody.add(corner);
+      }
+    }
+
+    // Fechadura frontal rústica com argola
+    const lockPlate = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.19, 0.036), rustedIronMat);
+    lockPlate.position.set(0, 0.43, bodyD * 0.5 + 0.014);
+    chestBody.add(lockPlate);
 
     // Pivô da tampa na dobradiça traseira superior (rotação em X abre a tampa!)
     const chestLidPivot = new THREE.Group();
-    chestLidPivot.position.set(0, 0.54, -0.36);
+    chestLidPivot.position.set(0, bodyH, -bodyD * 0.5);
     chestGroup.add(chestLidPivot);
 
-    const chestLid = new THREE.Mesh(
-      torchApi.roughenGeometry(new THREE.BoxGeometry(1.18, 0.18, 0.74, 4, 2, 3), 0.012, 0.009, 0.012),
-      chestWoodMat
-    );
-    chestLid.position.set(0, 0.09, 0.36);
-    chestLid.castShadow = true;
-    chestLid.receiveShadow = true;
+    // Tampa também oca por baixo (4 bordas + teto arqueado + forro interno escuro!)
+    const lidH = 0.16;
+    const chestLid = new THREE.Group();
     chestLidPivot.add(chestLid);
 
-    // Topo ligeiramente abaulado da tampa
-    const chestLidCrown = new THREE.Mesh(
-      torchApi.roughenGeometry(new THREE.BoxGeometry(1.14, 0.09, 0.54, 4, 1, 2), 0.010, 0.008, 0.010),
+    const lidTop = new THREE.Mesh(
+      torchApi.roughenGeometry(new THREE.BoxGeometry(bodyW + 0.02, 0.075, bodyD + 0.02, 4, 1, 3), 0.010, 0.008, 0.010),
       chestWoodMat
     );
-    chestLidCrown.position.set(0, 0.20, 0.36);
-    chestLidCrown.castShadow = true;
-    chestLidPivot.add(chestLidCrown);
+    lidTop.position.set(0, lidH, bodyD * 0.5);
+    lidTop.castShadow = true;
+    lidTop.receiveShadow = true;
+    chestLid.add(lidTop);
 
-    // Faixas de ferro na tampa
-    for (let s = -1; s <= 1; s++) {
-      const lidBand = new THREE.Mesh(new THREE.BoxGeometry(0.082, 0.26, 0.76), rustedIronMat);
-      lidBand.position.set(s * 0.38, 0.11, 0.36);
-      chestLidPivot.add(lidBand);
+    const chestLidCrown = new THREE.Mesh(
+      torchApi.roughenGeometry(new THREE.BoxGeometry(bodyW - 0.04, 0.085, bodyD * 0.72, 4, 1, 2), 0.010, 0.008, 0.010),
+      chestWoodMat
+    );
+    chestLidCrown.position.set(0, lidH + 0.07, bodyD * 0.5);
+    chestLidCrown.castShadow = true;
+    chestLid.add(chestLidCrown);
+
+    // Forro interno escuro sob a tampa (visível quando a tampa levanta!)
+    const lidInnerDark = new THREE.Mesh(new THREE.PlaneGeometry(bodyW - 0.12, bodyD - 0.12), chestDarkInteriorMat);
+    lidInnerDark.rotation.x = Math.PI / 2;
+    lidInnerDark.position.set(0, lidH - 0.04, bodyD * 0.5);
+    chestLid.add(lidInnerDark);
+
+    // Saia frontal, traseira e laterais da tampa (formam a cavidade da tampa)
+    const lidRimFront = new THREE.Mesh(new THREE.BoxGeometry(bodyW + 0.02, lidH, 0.065), chestWoodMat);
+    lidRimFront.position.set(0, lidH * 0.5, bodyD - 0.025);
+    chestLid.add(lidRimFront);
+
+    const lidRimBack = new THREE.Mesh(new THREE.BoxGeometry(bodyW + 0.02, lidH, 0.065), chestWoodMat);
+    lidRimBack.position.set(0, lidH * 0.5, 0.025);
+    chestLid.add(lidRimBack);
+
+    const lidRimLeft = new THREE.Mesh(new THREE.BoxGeometry(0.065, lidH, bodyD - 0.04), chestWoodMat);
+    lidRimLeft.position.set(-bodyW * 0.5 + 0.025, lidH * 0.5, bodyD * 0.5);
+    chestLid.add(lidRimLeft);
+
+    const lidRimRight = new THREE.Mesh(new THREE.BoxGeometry(0.065, lidH, bodyD - 0.04), chestWoodMat);
+    lidRimRight.position.set(bodyW * 0.5 - 0.025, lidH * 0.5, bodyD * 0.5);
+    chestLid.add(lidRimRight);
+
+    // Faixas de ferro arqueadas por cima da tampa
+    for (let s = -1; s <= 1; s += 2) {
+      const lidBand = new THREE.Mesh(new THREE.BoxGeometry(0.082, 0.13, bodyD + 0.04), rustedIronMat);
+      lidBand.position.set(s * 0.36, lidH + 0.045, bodyD * 0.5);
+      chestLid.add(lidBand);
     }
+    // Lingueta do fecho na frente da tampa
+    const lidClasp = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.14, 0.03), rustedIronMat);
+    lidClasp.position.set(0, 0.05, bodyD + 0.015);
+    chestLid.add(lidClasp);
 
     // 6 slots internos do baú — inicia preenchido com 6 fragmentos aleatórios (madeira/carvão)!
     const chestSlots = [];
@@ -297,8 +409,9 @@
       });
     }
 
-    let chestUiOpen = false;
-    let chestLidAngle = 0.0;
+    const startOpenChest = typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('openChest');
+    let chestUiOpen = startOpenChest;
+    let chestLidAngle = startOpenChest ? -1.35 : 0.0;
     let chestShake = 0.0;
     let chestDepositAnim = null; // { frag, slotIdx, phase: 'opening'|'dropping'|'closing', t, startPos }
     let onChestChangeCb = null;

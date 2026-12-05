@@ -64,131 +64,106 @@ body::after {
   display: none !important;
 }
 
-/* Janela medieval fosca de 6 slots do Baú */
+/* Janela rústica fosca de 6 nichos do Baú — ZERO texto, leitura 100% visual */
 .chest-modal {
   position: fixed;
-  left: 50%;
-  top: 50%;
+  left: 68%;
+  top: 44%;
   transform: translate(-50%, -50%);
   z-index: 20;
-  width: 312px;
-  padding: 14px 16px 12px;
-  background: linear-gradient(180deg, rgba(24, 18, 15, 0.95) 0%, rgba(15, 11, 10, 0.97) 100%);
-  border: 2px solid #4a3728;
-  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.82), inset 0 0 0 1px rgba(120, 88, 60, 0.25);
-  border-radius: 5px;
-  color: #e4d2bc;
-  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  width: 306px;
+  padding: 20px 18px 18px;
+  background:
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 220, 180, 0.018) 0px,
+      rgba(255, 220, 180, 0.018) 2px,
+      transparent 2px,
+      transparent 11px
+    ),
+    linear-gradient(180deg, #1b1410 0%, #120d0a 55%, #0c0907 100%);
+  border: 3px solid #3c2b1e;
+  outline: 1px solid #1e1510;
+  box-shadow:
+    0 22px 48px rgba(0, 0, 0, 0.88),
+    inset 0 0 22px rgba(0, 0, 0, 0.78),
+    inset 0 1px 0 rgba(128, 94, 64, 0.25);
+  border-radius: 4px;
 }
 
 .chest-modal.hidden {
   display: none;
 }
 
-.chest-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 11px;
-  padding-bottom: 7px;
-  border-bottom: 1px solid rgba(112, 82, 56, 0.35);
-}
-
-.chest-title {
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: #dfc39e;
-}
-
 .chest-close {
-  background: transparent;
-  border: 1px solid rgba(120, 88, 60, 0.4);
-  color: #cbb08f;
+  position: absolute;
+  top: -11px;
+  right: -11px;
   width: 24px;
   height: 24px;
-  border-radius: 3px;
-  font-size: 16px;
-  line-height: 1;
+  border-radius: 50%;
+  background: #231a15;
+  border: 2px solid #4d392a;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.75);
   cursor: pointer;
 }
 
+.chest-close::before,
+.chest-close::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 10px;
+  height: 2px;
+  background: #9f8468;
+  border-radius: 1px;
+}
+
+.chest-close::before {
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+
+.chest-close::after {
+  transform: translate(-50%, -50%) rotate(-45deg);
+}
+
 .chest-close:hover {
-  background: rgba(110, 62, 34, 0.45);
-  color: #fff0dc;
+  background: #36251c;
+  border-color: #7d5b3e;
 }
 
 .chest-slots {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 9px;
+  gap: 10px;
 }
 
 .chest-slot {
-  height: 78px;
-  background: rgba(10, 8, 7, 0.85);
-  border: 1px solid #3c2e23;
-  border-radius: 4px;
+  height: 82px;
+  background: radial-gradient(circle at 50% 45%, #0e0a08 0%, #070504 100%);
+  border: 2px solid #2b2017;
+  box-shadow: inset 0 4px 12px rgba(0, 0, 0, 0.92), inset 0 0 0 1px rgba(90, 65, 44, 0.14);
+  border-radius: 3px;
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 5px;
   cursor: default;
   transition: border-color 0.14s ease, background-color 0.14s ease;
 }
 
 .chest-slot.filled {
   cursor: pointer;
-  background: rgba(28, 21, 17, 0.88);
-  border-color: #5a4431;
+  border-color: #3f2f22;
 }
 
 .chest-slot.filled:hover {
-  border-color: #b4783e;
-  background: rgba(46, 32, 22, 0.94);
+  border-color: #8f6236;
+  background: radial-gradient(circle at 50% 45%, #1d140e 0%, #0b0806 100%);
 }
 
-.chest-icon-wood {
-  width: 38px;
-  height: 13px;
-  border-radius: 4px 6px 3px 5px;
-  background: linear-gradient(125deg, #9c7952 0%, #6f5133 55%, #49331f 100%);
-  border: 1px solid #382516;
-  transform: rotate(-16deg);
-}
-
-.chest-icon-coal {
-  width: 26px;
-  height: 22px;
-  border-radius: 42% 58% 48% 52% / 50% 42% 58% 50%;
-  background: radial-gradient(circle at 38% 36%, #454143 0%, #262325 60%, #141214 100%);
-  border: 1px solid #4c3b34;
-}
-
-.chest-slot-label {
-  font-size: 11px;
-  font-weight: 600;
-  color: #d9c3a5;
-}
-
-.chest-slot-size {
-  font-size: 9.5px;
-  color: #9e866c;
-  letter-spacing: 0.03em;
-}
-
-.chest-slot-empty {
-  font-size: 10px;
-  color: #56483c;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-}
-
-.chest-hint {
-  margin-top: 10px;
-  text-align: center;
-  font-size: 10.5px;
-  color: #9a836b;
+.chest-item-svg {
+  display: block;
+  pointer-events: none;
+  filter: drop-shadow(0 5px 6px rgba(0, 0, 0, 0.85));
 }
