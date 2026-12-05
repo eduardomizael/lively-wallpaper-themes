@@ -303,18 +303,7 @@
     }
 
     // Mão vazia:
-    // 0. Clicou no Baú -> só abre se o braseiro estiver ACESO!
-    if (hitChest) {
-      if (!brazier.isEmber()) {
-        sceneProps.setChestOpen(!sceneProps.isChestOpen());
-      } else {
-        sceneProps.triggerChestLockedFeedback();
-      }
-      syncCanvasCursor();
-      return;
-    }
-
-    // 1. Se passou sobre uma tocha no chão -> pega nessa mão!
+    // 1. Prioridade absoluta para itens no chão (tocha, fragmento ou carne) — inclusive se estiverem atrás do baú!
     const groundTorch = torch.hitTestGroundTorch(hit.x, hit.z);
     if (groundTorch) {
       torch.pickUpTorch(groundTorch, hand);
@@ -322,7 +311,6 @@
       return;
     }
 
-    // 2. Se passou sobre um fragmento de carvão ou madeira no chão -> pega nessa mão!
     const groundFrag = sceneProps.hitTestGroundFragment(hit.x, hit.z);
     if (groundFrag) {
       sceneProps.pickUpFragment(groundFrag, hand);
@@ -330,10 +318,68 @@
       return;
     }
 
-    // 3. Se passou sobre um pedaço de carne caído no chão -> pega novamente nessa mão!
     const groundMeat = baitSystem.hitTestGroundMeat(hit.x, hit.z);
     if (groundMeat) {
       baitSystem.pickUpGroundMeat(groundMeat, hand);
+      syncCanvasCursor();
+      return;
+    }
+
+    // 2. Clicou no Baú: se houver algum item caído atrás/oculto pelo baú, pega o item com prioridade!
+    if (hitChest) {
+      const cx = sceneProps.chestPos.x;
+      const cz = sceneProps.chestPos.z;
+      // Verifica tocha oculta atrás/encostada no baú
+      let behindTorch = null;
+      let bestTD = 1.75;
+      for (let i = 0; i < torch.torches.length; i++) {
+        const t = torch.torches[i];
+        if (t.location !== 'ground') continue;
+        const d = Math.hypot(t.pos.x - cx, t.pos.z - cz);
+        if (d < bestTD) { bestTD = d; behindTorch = t; }
+      }
+      if (behindTorch) {
+        torch.pickUpTorch(behindTorch, hand);
+        syncCanvasCursor();
+        return;
+      }
+
+      // Verifica fragmento de carvão/madeira oculto atrás/encostado no baú
+      let behindFrag = null;
+      let bestFD = 1.65;
+      for (let i = 0; i < sceneProps.fragments.length; i++) {
+        const f = sceneProps.fragments[i];
+        if (f.location !== 'ground') continue;
+        const d = Math.hypot(f.pos.x - cx, f.pos.z - cz);
+        if (d < bestFD) { bestFD = d; behindFrag = f; }
+      }
+      if (behindFrag) {
+        sceneProps.pickUpFragment(behindFrag, hand);
+        syncCanvasCursor();
+        return;
+      }
+
+      // Verifica carne caída atrás/encostada no baú
+      let behindMeat = null;
+      let bestMD = 1.65;
+      for (let i = 0; i < baitSystem.baits.length; i++) {
+        const b = baitSystem.baits[i];
+        if (!b.active || b.falling || b.amount < 0.22) continue;
+        const d = Math.hypot(b.x - cx, b.z - cz);
+        if (d < bestMD) { bestMD = d; behindMeat = b; }
+      }
+      if (behindMeat) {
+        baitSystem.pickUpGroundMeat(behindMeat, hand);
+        syncCanvasCursor();
+        return;
+      }
+
+      // Nenhum item atrás do baú -> abre/fecha o baú (somente se o braseiro estiver aceso!)
+      if (!brazier.isEmber()) {
+        sceneProps.setChestOpen(!sceneProps.isChestOpen());
+      } else {
+        sceneProps.triggerChestLockedFeedback();
+      }
       syncCanvasCursor();
       return;
     }
