@@ -153,33 +153,39 @@
     const clothTex = createCharredClothTextures();
 
     const woodMat = new THREE.MeshStandardMaterial({
-      color: 0xa88a68,
+      color: 0xc2a47e,
       map: barkTex.map,
       bumpMap: barkTex.bumpMap,
       bumpScale: 0.055,
-      roughness: 0.94,
+      roughness: 0.96,
       metalness: 0.0,
-      emissive: new THREE.Color(0x2a1b0e),
-      emissiveIntensity: 0.25,
     });
-    // Trapo velho de estopa encardida + carbonizado de preto no topo (ZERO vermelho emissivo artificial!)
+    // Trapo velho de estopa encardida + carbonizado de preto no topo (100% fosco, sem brilho!)
     const clothMat = new THREE.MeshStandardMaterial({
-      color: 0x9b8e7a,
+      color: 0xa69780,
       map: clothTex.map,
       bumpMap: clothTex.bumpMap,
       bumpScale: 0.065,
-      roughness: 0.96,
+      roughness: 0.97,
       metalness: 0.0,
       emissive: new THREE.Color(0x281206),
       emissiveIntensity: 0.0,
     });
+    const staticClothMat = new THREE.MeshStandardMaterial({
+      color: 0xb8a890,
+      map: clothTex.map,
+      bumpMap: clothTex.bumpMap,
+      bumpScale: 0.065,
+      roughness: 0.97,
+      metalness: 0.0,
+    });
     const ropeMat = new THREE.MeshStandardMaterial({
       color: 0x6c5b43,
-      roughness: 0.95,
+      roughness: 0.96,
       metalness: 0.0,
     });
 
-    // Galho torto, mais grosso e rachado (silhueta orgânica de pau quebrado)
+    // Geometrias compartilhadas da tocha rústica (reutilizadas na mão, na pilha e nas tochas caídas)
     const stickGeom = roughenGeometry(
       new THREE.CylinderGeometry(0.084, 0.056, 1.38, 9, 12),
       0.018, 0.010, 0.018,
@@ -191,66 +197,99 @@
         return [x + bendX, y + splinter, z + bendZ];
       }
     );
-    const stickMesh = new THREE.Mesh(stickGeom, woodMat);
-    stickMesh.position.y = -0.70;
-    torchProp.add(stickMesh);
-
-    // Dois nós/toco de galho quebrado bem visíveis ao longo do pau
-    const knot1 = new THREE.Mesh(roughenGeometry(new THREE.DodecahedronGeometry(0.072, 0), 0.016, 0.016, 0.016), woodMat);
-    knot1.position.set(0.085, -0.50, 0.025);
-    knot1.scale.set(0.9, 1.4, 0.85);
-    torchProp.add(knot1);
-
-    const knot2 = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.042, 0.19, 6), woodMat);
-    knot2.position.set(-0.072, -0.92, -0.02);
-    knot2.rotation.set(0.22, 0.3, 1.02);
-    torchProp.add(knot2);
-
-    // Cabeça irregular de trapo velho amassado/enrolado (quebra total da forma de cone!)
+    const knot1Geom = roughenGeometry(new THREE.DodecahedronGeometry(0.072, 0), 0.016, 0.016, 0.016);
+    const knot2Geom = new THREE.CylinderGeometry(0.024, 0.042, 0.19, 6);
     const wrapBaseGeom = roughenGeometry(new THREE.DodecahedronGeometry(0.175, 2), 0.042, 0.032, 0.042);
-    const wrapBase = new THREE.Mesh(wrapBaseGeom, clothMat);
-    wrapBase.scale.set(1.05, 1.45, 0.92);
-    wrapBase.position.set(0.01, 0.05, 0.0);
-    torchProp.add(wrapBase);
-
     const wrapTopGeom = roughenGeometry(new THREE.DodecahedronGeometry(0.145, 1), 0.038, 0.030, 0.038);
-    const wrapTop = new THREE.Mesh(wrapTopGeom, clothMat);
-    wrapTop.scale.set(0.96, 0.88, 1.08);
-    wrapTop.position.set(-0.02, 0.24, 0.015);
-    torchProp.add(wrapTop);
-
-    // Dobras assimétricas de trapo + 3 tiras rasgadas soltas penduradas
-    for (let w = 0; w < 3; w++) {
-      const bandGeom = roughenGeometry(new THREE.TorusGeometry(0.125 + w * 0.015, 0.034, 6, 10), 0.022, 0.016, 0.022);
-      const band = new THREE.Mesh(bandGeom, clothMat);
-      band.position.set((w - 1) * 0.018, -0.08 + w * 0.12, (w % 2 === 0 ? 0.015 : -0.015));
-      band.rotation.set(Math.PI / 2 + (w - 1) * 0.30, w * 0.24, w * 0.65);
-      torchProp.add(band);
+    const rag1Geom = roughenGeometry(new THREE.BoxGeometry(0.11, 0.34, 0.026, 2, 4, 1), 0.018, 0.012, 0.018);
+    const rag2Geom = roughenGeometry(new THREE.BoxGeometry(0.088, 0.28, 0.024, 2, 3, 1), 0.016, 0.012, 0.016);
+    const rag3Geom = roughenGeometry(new THREE.BoxGeometry(0.075, 0.24, 0.022, 2, 3, 1), 0.015, 0.01, 0.015);
+    const bandGeoms = [];
+    const ropeGeoms = [];
+    for (let i = 0; i < 3; i++) {
+      bandGeoms.push(roughenGeometry(new THREE.TorusGeometry(0.125 + i * 0.015, 0.034, 6, 10), 0.022, 0.016, 0.022));
+      ropeGeoms.push(roughenGeometry(new THREE.TorusGeometry(0.115 + i * 0.018, 0.015, 5, 11), 0.011, 0.009, 0.011));
     }
 
-    const rag1 = new THREE.Mesh(roughenGeometry(new THREE.BoxGeometry(0.11, 0.34, 0.026, 2, 4, 1), 0.018, 0.012, 0.018), clothMat);
-    rag1.position.set(0.13, -0.22, 0.055);
-    rag1.rotation.set(0.26, 0.5, 0.48);
-    torchProp.add(rag1);
+    function createTorchModel(isHandTorch) {
+      const mGroup = new THREE.Group();
+      const cMat = isHandTorch ? clothMat : staticClothMat;
 
-    const rag2 = new THREE.Mesh(roughenGeometry(new THREE.BoxGeometry(0.088, 0.28, 0.024, 2, 3, 1), 0.016, 0.012, 0.016), clothMat);
-    rag2.position.set(-0.115, -0.22, -0.045);
-    rag2.rotation.set(-0.32, -0.4, -0.44);
-    torchProp.add(rag2);
+      const sMesh = new THREE.Mesh(stickGeom, woodMat);
+      sMesh.position.y = -0.70;
+      mGroup.add(sMesh);
 
-    const rag3 = new THREE.Mesh(roughenGeometry(new THREE.BoxGeometry(0.075, 0.24, 0.022, 2, 3, 1), 0.015, 0.01, 0.015), clothMat);
-    rag3.position.set(0.02, -0.25, -0.11);
-    rag3.rotation.set(-0.48, 0.2, 0.18);
-    torchProp.add(rag3);
+      const k1 = new THREE.Mesh(knot1Geom, woodMat);
+      k1.position.set(0.085, -0.50, 0.025);
+      k1.scale.set(0.9, 1.4, 0.85);
+      mGroup.add(k1);
 
-    // Amarrações grosseiras e tortas de corda escura suja
-    for (let r = 0; r < 3; r++) {
-      const ropeGeom = roughenGeometry(new THREE.TorusGeometry(0.115 + r * 0.018, 0.015, 5, 11), 0.011, 0.009, 0.011);
-      const rope = new THREE.Mesh(ropeGeom, ropeMat);
-      rope.position.y = -0.14 + r * 0.135;
-      rope.rotation.set(Math.PI / 2 + (r === 1 ? -0.32 : 0.26), (r - 1) * 0.20, r * 0.75);
-      torchProp.add(rope);
+      const k2 = new THREE.Mesh(knot2Geom, woodMat);
+      k2.position.set(-0.072, -0.92, -0.02);
+      k2.rotation.set(0.22, 0.3, 1.02);
+      mGroup.add(k2);
+
+      const wb = new THREE.Mesh(wrapBaseGeom, cMat);
+      wb.scale.set(1.05, 1.45, 0.92);
+      wb.position.set(0.01, 0.05, 0.0);
+      mGroup.add(wb);
+
+      const wt = new THREE.Mesh(wrapTopGeom, cMat);
+      wt.scale.set(0.96, 0.88, 1.08);
+      wt.position.set(-0.02, 0.24, 0.015);
+      mGroup.add(wt);
+
+      for (let w = 0; w < 3; w++) {
+        const band = new THREE.Mesh(bandGeoms[w], cMat);
+        band.position.set((w - 1) * 0.018, -0.08 + w * 0.12, (w % 2 === 0 ? 0.015 : -0.015));
+        band.rotation.set(Math.PI / 2 + (w - 1) * 0.30, w * 0.24, w * 0.65);
+        mGroup.add(band);
+      }
+
+      const r1 = new THREE.Mesh(rag1Geom, cMat);
+      r1.position.set(0.13, -0.22, 0.055);
+      r1.rotation.set(0.26, 0.5, 0.48);
+      mGroup.add(r1);
+
+      const r2 = new THREE.Mesh(rag2Geom, cMat);
+      r2.position.set(-0.115, -0.22, -0.045);
+      r2.rotation.set(-0.32, -0.4, -0.44);
+      mGroup.add(r2);
+
+      const r3 = new THREE.Mesh(rag3Geom, cMat);
+      r3.position.set(0.02, -0.25, -0.11);
+      r3.rotation.set(-0.48, 0.2, 0.18);
+      mGroup.add(r3);
+
+      for (let r = 0; r < 3; r++) {
+        const rope = new THREE.Mesh(ropeGeoms[r], ropeMat);
+        rope.position.y = -0.14 + r * 0.135;
+        rope.rotation.set(Math.PI / 2 + (r === 1 ? -0.32 : 0.26), (r - 1) * 0.20, r * 0.75);
+        mGroup.add(rope);
+      }
+      return mGroup;
     }
+
+    torchProp.add(createTorchModel(true));
+
+    // Pool de tochas caídas no chão (quando os ratos alcançam uma tocha apagada, ela cai e é perdida!)
+    const MAX_DROPPED = 4;
+    const droppedTorches = [];
+    for (let i = 0; i < MAX_DROPPED; i++) {
+      const dm = createTorchModel(false);
+      dm.scale.set(0.90, 0.86, 0.90);
+      dm.visible = false;
+      scene.add(dm);
+      droppedTorches.push({
+        active: false,
+        mesh: dm,
+        vx: 0, vy: 0, vz: 0,
+        rxVel: 0, rzVel: 0,
+        age: 0,
+        landed: false,
+      });
+    }
+    let droppedCursor = 0;
 
     // Âncora exata no centro da cabeça do trapo (para cravar o fogo envolvendo toda a ponta!)
     const tipAnchor = new THREE.Object3D();
@@ -476,10 +515,11 @@
       pos: new THREE.Vector3(3.8, 0, 1.2),
       prevPos: new THREE.Vector3(3.8, 0, 1.2),
       hasPointer: false,
-      // Começa acesa inicialmente para demonstrar o efeito e depois vai se apagando com o tempo
-      life: 0.85,
-      lit: true,
-      intensity: 0.85,
+      // Mão começa vazia: o usuário precisa clicar na pilha de tochas ao lado do braseiro para pegar uma!
+      holding: false,
+      life: 0.0,
+      lit: false,
+      intensity: 0.0,
       flintFlash: 0.0,
       flintPos: new THREE.Vector3(3.8, 0, 1.2),
       lastClickTime: -10,
@@ -488,6 +528,55 @@
       light,
       flintLight,
       group,
+      barkTex,
+      clothTex,
+      roughenGeometry,
+      createTorchModel,
+
+      pickUp(x, z, startLit) {
+        this.holding = true;
+        if (typeof x === 'number' && typeof z === 'number') {
+          this.targetPos.set(x, 0, z);
+          this.pos.set(x, 0, z);
+        }
+        if (startLit) {
+          this.ignite(this.pos.x, this.pos.z);
+        } else {
+          this.lit = false;
+          this.life = 0;
+        }
+      },
+
+      putAway() {
+        this.holding = false;
+        this.lit = false;
+        this.life = 0;
+        this.intensity = 0;
+      },
+
+      // Quando a tocha apaga e os ratos a alcançam, ela cai no chão e é perdida!
+      dropAndLoseTorch() {
+        if (!this.holding) return;
+        this.holding = false;
+        this.lit = false;
+        this.life = 0;
+        this.intensity = 0;
+
+        const dtObj = droppedTorches[droppedCursor];
+        droppedCursor = (droppedCursor + 1) % MAX_DROPPED;
+        dtObj.active = true;
+        dtObj.landed = false;
+        dtObj.age = 0;
+        dtObj.mesh.visible = true;
+        dtObj.mesh.position.set(this.pos.x, 0.68, this.pos.z);
+        dtObj.mesh.rotation.copy(torchProp.rotation);
+        const kickAng = Math.random() * Math.PI * 2;
+        dtObj.vx = Math.cos(kickAng) * (1.2 + Math.random() * 1.1);
+        dtObj.vy = 1.1 + Math.random() * 0.8;
+        dtObj.vz = Math.sin(kickAng) * (1.2 + Math.random() * 1.1);
+        dtObj.rxVel = (Math.random() - 0.5) * 6.0;
+        dtObj.rzVel = (Math.random() - 0.5) * 6.0;
+      },
 
       setPixelRatio(dpr) {
         sparkMat.uniforms.uPixelRatio.value = dpr;
@@ -525,42 +614,48 @@
         }
       },
 
-      strikeFlintFail(x, z) {
+      strikeFlintFail(x, z, strongFail) {
         this.flintPos.set(x, 0, z);
-        // Flash curto e fraco: pederneira bateu mas o fogo falhou
-        this.flintFlash = Math.max(this.flintFlash, 0.55);
+        // 1 clique: faisquinha curta; 2 cliques falho: rajada um pouco maior mas não acende!
+        this.flintFlash = Math.max(this.flintFlash, strongFail ? 0.72 : 0.42);
+        const count = strongFail ? 26 : 12;
         const dirAngle = Math.random() * Math.PI * 2;
-        for (let i = 0; i < 18; i++) {
-          const spread = dirAngle + (Math.random() - 0.5) * 1.4;
-          const spd = 1.8 + Math.random() * 4.2;
+        for (let i = 0; i < count; i++) {
+          const spread = dirAngle + (Math.random() - 0.5) * (strongFail ? 2.4 : 1.3);
+          const spd = (strongFail ? 2.0 : 1.5) + Math.random() * 3.8;
           spawnSpark(
             x + (Math.random() - 0.5) * 0.12,
-            1.18 + Math.random() * 0.14,
+            0.88 + Math.random() * 0.14,
             z + (Math.random() - 0.5) * 0.12,
             Math.cos(spread) * spd,
-            1.4 + Math.random() * 3.0,
+            1.4 + Math.random() * 2.8,
             Math.sin(spread) * spd,
-            0.20 + Math.random() * 0.30,
-            3.5 + Math.random() * 3.0,
+            0.18 + Math.random() * 0.28,
+            3.2 + Math.random() * 2.8,
             1.0
           );
         }
       },
 
       handlePointerDown(worldX, worldZ, clientX, clientY, nowSec) {
+        if (!this.holding) return;
         this.targetPos.set(worldX, 0, worldZ);
         this.hasPointer = true;
 
         const dtClick = nowSec - this.lastClickTime;
         const distPx = Math.hypot(clientX - this.lastClickPos.x, clientY - this.lastClickPos.y);
 
-        // Dois cliques rápidos = pederneira acende a tocha!
+        // Dois cliques rápidos: tem CHANCE (~58%) de acender a tocha ou falhar!
         if (dtClick > 0.03 && dtClick <= 0.45 && distPx <= 72) {
-          this.ignite(worldX, worldZ);
-          this.lastClickTime = -10; // reseta para não disparar no 3º clique
+          if (this.lit || Math.random() < 0.58) {
+            this.ignite(worldX, worldZ);
+          } else {
+            this.strikeFlintFail(worldX, worldZ, true);
+          }
+          this.lastClickTime = -10;
         } else {
-          // Primeiro clique = pederneira bate e falha (rajada de faíscas + flash breve)
-          this.strikeFlintFail(worldX, worldZ);
+          // Um clique: sai apenas uma faisquinha da pederneira
+          this.strikeFlintFail(worldX, worldZ, false);
           this.lastClickTime = nowSec;
           this.lastClickPos.set(clientX, clientY);
         }
@@ -594,10 +689,10 @@
 
         const moveSpeed = this.pos.distanceTo(this.prevPos) / Math.max(0.001, dt);
 
-        const isTorchTool = (params.activeTool || 1) === 1;
+        const isHoldingTorch = this.holding && params.interactiveMouse;
 
-        // Opcional: passar pelo braseiro reacende a tocha suavemente (somente com a ferramenta 1)
-        if (isTorchTool && params.interactiveMouse && params.relightAtBrazier && this.hasPointer) {
+        // Passar pelo braseiro com a tocha na mão acende/reabastece a tocha
+        if (isHoldingTorch && params.relightAtBrazier && this.hasPointer) {
           const dBrazier = Math.hypot(this.pos.x - brazierPos.x, this.pos.z - brazierPos.z);
           if (dBrazier < 1.85) {
             if (!this.lit) {
@@ -609,7 +704,7 @@
         }
 
         // A tocha se apaga gradualmente com o tempo
-        if (this.lit) {
+        if (this.holding && this.lit) {
           const duration = Math.max(6, params.torchDuration || 22);
           this.life -= dt / duration;
           if (this.life <= 0) {
@@ -622,9 +717,9 @@
           this.flintFlash = Math.max(0, this.flintFlash - dt * 4.8);
         }
 
-        // Cálculo da intensidade visual da tocha (somente ativa quando Ferramenta 1 está selecionada)
+        // Cálculo da intensidade visual da tocha (somente quando está segurando e acesa)
         let visualStrength = 0;
-        if (isTorchTool && this.lit && params.interactiveMouse) {
+        if (isHoldingTorch && this.lit) {
           const dyingPhase = this.life < 0.35 ? this.life / 0.35 : 1.0;
           const sputter =
             this.life < 0.35
@@ -643,7 +738,39 @@
 
         // Atualiza posição e balanço inercial da tocha improvisada 3D
         group.position.set(this.pos.x, 0, this.pos.z);
-        group.visible = isTorchTool && params.interactiveMouse;
+        group.visible = isHoldingTorch;
+
+        // Atualiza física das tochas caídas no chão (perdidas quando os ratos alcançam a tocha apagada)
+        for (let i = 0; i < MAX_DROPPED; i++) {
+          const d = droppedTorches[i];
+          if (!d.active) continue;
+          d.age += dt;
+          if (!d.landed) {
+            d.vy -= 14.5 * dt;
+            d.mesh.position.x += d.vx * dt;
+            d.mesh.position.y += d.vy * dt;
+            d.mesh.position.z += d.vz * dt;
+            d.mesh.rotation.x += d.rxVel * dt;
+            d.mesh.rotation.z += d.rzVel * dt;
+            if (d.mesh.position.y <= 0.12) {
+              d.mesh.position.y = 0.12;
+              if (Math.abs(d.vy) > 2.0) {
+                d.vy = Math.abs(d.vy) * 0.25;
+                d.vx *= 0.55;
+                d.vz *= 0.55;
+              } else {
+                d.landed = true;
+                d.mesh.rotation.x = Math.PI / 2;
+              }
+            }
+          } else if (d.age > 7.5) {
+            d.mesh.position.y -= dt * 0.18;
+            if (d.mesh.position.y < -0.25) {
+              d.active = false;
+              d.mesh.visible = false;
+            }
+          }
+        }
 
         const vxMove = (this.pos.x - this.prevPos.x) / Math.max(0.001, dt);
         const vzMove = (this.pos.z - this.prevPos.z) / Math.max(0.001, dt);
@@ -694,8 +821,8 @@
         light.distance = (18.5 * rScale) * (0.45 + 0.55 * Math.min(1.0, visualStrength));
 
         // Luz do flash da pederneira
-        flintLight.position.set(this.flintPos.x, 1.25, this.flintPos.z);
-        flintLight.intensity = isTorchTool ? this.flintFlash * 30.0 : 0.0;
+        flintLight.position.set(this.flintPos.x, 1.15, this.flintPos.z);
+        flintLight.intensity = isHoldingTorch ? this.flintFlash * 30.0 : 0.0;
         flintLight.distance = 11.5;
 
         // Emite brasas/faíscas contínuas da ponta do pano quando a tocha está acesa

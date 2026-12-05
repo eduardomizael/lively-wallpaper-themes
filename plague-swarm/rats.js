@@ -701,12 +701,20 @@
 
         const speedMult = (params.swarmSpeed || 100) / 100;
         const brazierRad = 4.55 * (params.brazierRadiusScale || 1.0) * (0.96 + 0.04 * brazier.currentFlicker);
-        const torchActive = params.interactiveMouse && torch.intensity > 0.02;
+        const torchActive = params.interactiveMouse && torch.holding && torch.intensity > 0.02;
         const torchRad = torchActive
           ? 4.65 * (params.torchRadiusScale || 1.0) * (0.38 + 0.62 * Math.min(1.0, torch.intensity))
           : 0.0;
-        const flintActive = params.interactiveMouse && torch.flintFlash > 0.04;
+        const flintActive = params.interactiveMouse && torch.holding && torch.flintFlash > 0.04;
         const flintRad = flintActive ? 2.15 * torch.flintFlash : 0.0;
+
+        // Se o usuário segura uma tocha APAGADA fora da clareira do braseiro, os ratos atacam imediatamente!
+        const unlitTorchThreat =
+          params.interactiveMouse &&
+          torch.holding &&
+          !torch.lit &&
+          Math.hypot(torch.pos.x - brazier.position.x, torch.pos.z - brazier.position.z) > brazierRad * 0.90;
+        let torchAttackers = 0;
 
         // Filtra pedaços de carne ativos que não estejam diretamente sob fogo intenso
         const activeBaits = [];
@@ -782,7 +790,22 @@
           ax += Math.cos(jitterAngle[i]) * 2.6;
           az += Math.sin(jitterAngle[i]) * 2.6;
 
-          // Verifica atração por pedaços de carne no chão (Ferramenta 2)
+          // Se a tocha na mão apagou fora do braseiro, os ratos avançam imediatamente em direção a ela!
+          if (unlitTorchThreat) {
+            const dxU = torch.pos.x - x;
+            const dzU = torch.pos.z - z;
+            const dU = Math.hypot(dxU, dzU) || 0.001;
+            if (dU < 9.5) {
+              const rush = 28.0 * (1.0 - dU / 9.5) + 7.0;
+              ax += (dxU / dU) * rush;
+              az += (dzU / dU) * rush;
+              if (dU < 0.92) {
+                torchAttackers++;
+              }
+            }
+          }
+
+          // Verifica atração por pedaços de carne no chão
           let feeding = false;
           let feedStrength = 0.0;
           let feedX = 0;
@@ -1052,6 +1075,11 @@
           matArray[mOff + 13] = ry[i];
           matArray[mOff + 14] = z;
           matArray[mOff + 15] = 1.0;
+        }
+
+        // Se os ratos alcançaram a tocha apagada, ela cai no chão e é perdida!
+        if (unlitTorchThreat && torchAttackers >= 2) {
+          torch.dropAndLoseTorch();
         }
 
         ratMesh.instanceMatrix.needsUpdate = true;

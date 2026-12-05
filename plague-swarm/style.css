@@ -23,6 +23,10 @@ html, body {
   cursor: none;
 }
 
+#plague-canvas.hover-interact {
+  cursor: pointer;
+}
+
 body::after {
   content: '';
   position: fixed;

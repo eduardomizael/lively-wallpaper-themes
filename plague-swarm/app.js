@@ -14,7 +14,7 @@
     eyeColor: 0,
     eyeBrightness: 115,
     stoneTone: 0,
-    activeTool: 1,
+    activeTool: 0,
     relightAtBrazier: true,
     interactiveMouse: true,
     showGui: isPreview,
@@ -78,33 +78,31 @@
 
   const brazier = window.PlagueEnv.createBrazier(scene, brazierPos);
 
-  // Sistema da Tocha Improvisada (Ferramenta 1) + Pederneira
+  // Sistema da Tocha Improvisada + Pederneira probabilística
   const torch = window.PlagueTorch.createTorchSystem(scene, brazier.glowTex);
 
-  // Sistema de Isca de Carne + Manchas (Ferramenta 2)
+  // Sistema de Isca de Carne + Manchas de Sangue
   const baitSystem = window.PlagueBait.createBaitSystem(scene);
+
+  // Objetos diegéticos ao lado do braseiro: Pilha de Tochas + Carne Pendurada gotejando sobre poça de sangue escuro
+  const sceneProps = window.PlagueProps.createSceneProps(scene, brazierPos, torch, baitSystem);
 
   // Horda de ratos instanciados com olhos brilhantes
   const swarm = window.PlagueRats.createRatSwarm(scene, brazierPos);
 
-  // Modo demonstração opcional (?demoBait) para inspeção visual da carne podre e mancha de sangue
+  // Modo demonstração opcional (?demoBait) para inspeção visual da carne e sangue
   if (isDemoBait) {
-    params.activeTool = 2;
-    torch.setTarget(-0.8, 1.3);
-    torch.pos.set(-0.8, 0, 1.3);
-    baitSystem.throwMeat(0.6, 1.8);
-    const st = baitSystem.allocateStain(-4.1, 0.9);
-    st.currentScale = 1.15;
-    st.mesh.scale.set(1.15, 1.15, 1);
-    st.mat.opacity = 0.94;
+    baitSystem.pickUpMeat();
+    torch.setTarget(0.8, 1.3);
+    torch.pos.set(0.8, 0, 1.3);
+    baitSystem.throwMeat(1.5, 2.2);
   }
 
+  let hoveringProp = false;
   function syncCanvasCursor() {
-    if (params.interactiveMouse) {
-      canvas.classList.add('custom-cursor');
-    } else {
-      canvas.classList.remove('custom-cursor');
-    }
+    const holdingAny = params.interactiveMouse && (torch.holding || baitSystem.holdingMeat);
+    canvas.classList.toggle('custom-cursor', holdingAny);
+    canvas.classList.toggle('hover-interact', !holdingAny && params.interactiveMouse && hoveringProp);
   }
   syncCanvasCursor();
 
@@ -131,6 +129,10 @@
     const hit = projectToGround(e.clientX, e.clientY);
     if (hit) {
       torch.setTarget(hit.x, hit.z);
+      hoveringProp =
+        sceneProps.hitTestTorchPile(raycaster, hit) ||
+        sceneProps.hitTestHangingMeat(raycaster, hit);
+      syncCanvasCursor();
     }
   });
 
@@ -140,27 +142,60 @@
     // Ignora cliques dentro do painel lil-gui
     if (e.target && e.target.closest && e.target.closest('.lil-gui')) return;
     const hit = projectToGround(e.clientX, e.clientY);
-    if (hit) {
-      if (params.activeTool === 2) {
-        baitSystem.throwMeat(hit.x, hit.z);
-      } else {
-        torch.handlePointerDown(hit.x, hit.z, e.clientX, e.clientY, elapsedTime);
-      }
+    if (!hit) return;
+
+    // 1. Clicou na Pilha de Tochas ao lado do braseiro -> pega uma tocha na mão!
+    if (sceneProps.hitTestTorchPile(raycaster, hit)) {
+      baitSystem.putAwayMeat();
+      torch.pickUp(hit.x, hit.z, false);
+      sceneProps.triggerPilePickup();
+      syncCanvasCursor();
+      return;
+    }
+
+    // 2. Clicou na Peça de Carne pendurada -> pega um pedaço de carne na mão!
+    if (sceneProps.hitTestHangingMeat(raycaster, hit)) {
+      torch.putAway();
+      baitSystem.pickUpMeat();
+      sceneProps.triggerMeatPickup();
+      syncCanvasCursor();
+      return;
+    }
+
+    // 3. Se estiver segurando carne -> joga a carne no chão!
+    if (baitSystem.holdingMeat) {
+      baitSystem.throwMeat(hit.x, hit.z);
+      syncCanvasCursor();
+      return;
+    }
+
+    // 4. Se estiver segurando tocha -> pederneira (1 clique faisquinha, 2 cliques chance de acender!)
+    if (torch.holding) {
+      torch.handlePointerDown(hit.x, hit.z, e.clientX, e.clientY, elapsedTime);
     }
   });
 
-  // Troca de ferramenta pelas teclas 1 (Tocha) e 2 (Carne)
+  // Atalhos opcionais de teclado (Esc larga o item da mão)
   let toolGuiCtrl = null;
   function setActiveTool(toolNum) {
-    params.activeTool = toolNum === 2 ? 2 : 1;
+    params.activeTool = toolNum;
+    if (toolNum === 1) {
+      baitSystem.putAwayMeat();
+      if (!torch.holding) torch.pickUp(torch.pos.x, torch.pos.z, false);
+    } else if (toolNum === 2) {
+      torch.putAway();
+      baitSystem.pickUpMeat();
+    } else {
+      torch.putAway();
+      baitSystem.putAwayMeat();
+    }
+    syncCanvasCursor();
     if (toolGuiCtrl) toolGuiCtrl.updateDisplay();
   }
 
   window.addEventListener('keydown', (e) => {
-    if (e.key === '1' || e.code === 'Digit1' || e.code === 'Numpad1') {
-      setActiveTool(1);
-    } else if (e.key === '2' || e.code === 'Digit2' || e.code === 'Numpad2') {
-      setActiveTool(2);
+    if (e.key === 'Escape') {
+      setActiveTool(0);
     }
   });
 
@@ -234,10 +269,11 @@
       .onChange((v) => stoneFloor.setTone(Number(v)));
     toolGuiCtrl = gui
       .add(params, 'activeTool', {
+        'Mão Vazia': 0,
         '1 · Tocha Improvisada': 1,
         '2 · Pedaço de Carne': 2,
       })
-      .name('Ferramenta (1/2)')
+      .name('Item na Mão')
       .onChange((v) => setActiveTool(Number(v)));
     gui.add(params, 'relightAtBrazier').name('Reacender no Braseiro');
     gui.add(params, 'interactiveMouse').name('Mouse Interativo').onChange(() => syncCanvasCursor());
@@ -313,9 +349,11 @@
     elapsedTime += dt;
 
     brazier.update(elapsedTime, params.brazierRadiusScale);
+    sceneProps.update(dt, elapsedTime);
     torch.update(dt, elapsedTime, params, brazierPos);
     baitSystem.update(dt, elapsedTime, params, torch.pos);
     swarm.update(dt, elapsedTime, params, brazier, torch, baitSystem.baits);
+    syncCanvasCursor();
 
     renderer.render(scene, camera);
   }

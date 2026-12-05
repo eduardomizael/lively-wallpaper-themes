@@ -121,8 +121,8 @@
         green *= (1.0 - darkClot * 0.60);
         blue  *= (1.0 - darkClot * 0.60);
 
-        // Rugosidade realista: centro coagulado úmido reflete o brilho dourado do fogo (~0.15), bordas secas são foscas (~0.78)
-        const rough = 0.78 - thickCore * 0.56 - poolMask * 0.14 + clot * 0.12;
+        // Rugosidade realista fosca/coagulada (SEM superfície brilhante/plástica!)
+        const rough = 0.88 - thickCore * 0.28 - poolMask * 0.06 + clot * 0.12;
         const bump = 100 + thickCore * 105 + clot * 50;
 
         const idx = (py * size + px) * 4;
@@ -135,7 +135,7 @@
         aData[idx] = aData[idx + 1] = aData[idx + 2] = aByte;
         aData[idx + 3] = 255;
 
-        const rByte = clampByte(Math.max(0.14, Math.min(0.92, rough)) * 255);
+        const rByte = clampByte(Math.max(0.56, Math.min(0.96, rough)) * 255);
         rData[idx] = rData[idx + 1] = rData[idx + 2] = rByte;
         rData[idx + 3] = 255;
 
@@ -208,8 +208,8 @@
         g *= (1.0 - tear * 0.58);
         b *= (1.0 - tear * 0.58);
 
-        // Rugosidade mista com brilho úmido/viscoso marcante (0.16..0.28 nas áreas molhadas) vs podre seco (0.72)
-        const rough = 0.18 + rot * 0.48 + fascia * 0.18 + tear * 0.22;
+        // Rugosidade realista de carne crua/envelhecida (SEM brilho plástico/verniz!)
+        const rough = 0.58 + rot * 0.24 + fascia * 0.10 + tear * 0.14;
         const bump = 85 + fibers * 135 + fascia * 40 - tear * 70;
 
         const idx = (py * size + px) * 4;
@@ -218,7 +218,7 @@
         dImg.data[idx + 2] = clampByte(b);
         dImg.data[idx + 3] = 255;
 
-        const rb = clampByte(Math.max(0.15, Math.min(0.88, rough)) * 255);
+        const rb = clampByte(Math.max(0.55, Math.min(0.95, rough)) * 255);
         rImg.data[idx] = rImg.data[idx + 1] = rImg.data[idx + 2] = rb;
         rImg.data[idx + 3] = 255;
 
@@ -252,9 +252,9 @@
       bumpMap: meatTex.bumpMap,
       bumpScale: 0.055,
       roughness: 1.0,
-      metalness: 0.04,
-      emissive: new THREE.Color(0x4a1612),
-      emissiveIntensity: isCursor ? 0.35 : 0.08,
+      metalness: 0.0,
+      emissive: new THREE.Color(0x3a120f),
+      emissiveIntensity: isCursor ? 0.28 : 0.04,
     });
 
     // Massa principal rasgada e irregular (achatada, torcida e cheia de reentrâncias orgânicas)
@@ -347,17 +347,12 @@
     // Manchas de sangue PBR reais (reagem à iluminação do fogo/tocha com centro coagulado úmido e bordas secas!)
     const stainGeom = new THREE.PlaneGeometry(3.0, 3.0);
     for (let i = 0; i < MAX_STAINS; i++) {
-      const mat = new THREE.MeshStandardMaterial({
-        color: 0xffffff,
+      const mat = new THREE.MeshLambertMaterial({
+        color: 0x9c1c18,
         map: bloodTex.map,
         alphaMap: bloodTex.alphaMap,
-        roughnessMap: bloodTex.roughnessMap,
         bumpMap: bloodTex.bumpMap,
-        bumpScale: 0.035,
-        roughness: 1.0,
-        metalness: 0.08,
-        emissive: new THREE.Color(0x240403),
-        emissiveIntensity: 0.22,
+        bumpScale: 0.03,
         transparent: true,
         opacity: 0.0,
         depthWrite: false,
@@ -401,9 +396,21 @@
 
     return {
       baits,
+      meatTex,
+      bloodTex,
+      holdingMeat: false,
       allocateStain,
 
+      pickUpMeat() {
+        this.holdingMeat = true;
+      },
+
+      putAwayMeat() {
+        this.holdingMeat = false;
+      },
+
       throwMeat(x, z) {
+        this.holdingMeat = false;
         const b = baits[baitCursor];
         baitCursor = (baitCursor + 1) % MAX_BAITS;
         b.active = true;
@@ -426,9 +433,9 @@
       },
 
       update(dt, time, params, pointerPos) {
-        const isMeatTool = (params.activeTool || 1) === 2;
+        const isMeatTool = this.holdingMeat && params.interactiveMouse;
 
-        cursorMeat.visible = isMeatTool && params.interactiveMouse;
+        cursorMeat.visible = isMeatTool;
         if (cursorMeat.visible && pointerPos) {
           cursorMeat.position.set(
             pointerPos.x,
