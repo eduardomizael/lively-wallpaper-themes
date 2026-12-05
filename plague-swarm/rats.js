@@ -373,10 +373,10 @@
           vec3 baseCol = mix(furCol, earCol, isEar);
           baseCol = mix(baseCol, tailCol, isTail);
 
-          // Rugosidade variável por mecha de pelo (quebra reflexos lisos de plástico!)
-          float furRough = mix(0.84, 0.42, smoothstep(0.35, 0.85, furStrand * 0.7 + furTuft * 0.3));
-          float rough = mix(furRough, 0.44, isTail);
-          float wetSheen = mix(smoothstep(0.42, 0.88, furTuft), 0.78, isTail);
+          // Rugosidade variável por mecha de pelo (acabamento seco-fibroso natural, sem parecer barro molhado)
+          float furRough = mix(0.92, 0.56, smoothstep(0.38, 0.88, furStrand * 0.72 + furTuft * 0.28));
+          float rough = mix(furRough, 0.54, isTail);
+          float wetSheen = mix(smoothstep(0.52, 0.92, furTuft) * 0.55, 0.52, isTail);
 
           // Oclusão Ambiental (AO) de contato com o chão + profundidade de camadas na massa
           float groundAO = smoothstep(0.015, 0.145, vLocalPos.y);
