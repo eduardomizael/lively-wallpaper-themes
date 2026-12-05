@@ -72,8 +72,17 @@
     "type": "checkbox",
     "value": true
   },
+  "activeTool": {
+    "text": "Ferramenta do Mouse (Teclas 1 e 2)",
+    "type": "dropdown",
+    "value": 0,
+    "items": [
+      "1 · Tocha Improvisada (Pederneira)",
+      "2 · Pedaço de Carne (Isca)"
+    ]
+  },
   "interactiveMouse": {
-    "text": "Interação com o mouse (tocha e pederneira)",
+    "text": "Interação com o mouse (tocha, pederneira e carne)",
     "type": "checkbox",
     "value": true
   },

@@ -694,19 +694,32 @@
         eyeMat.uniforms.uCoreColor.value.copy(pal.core);
         eyeMat.uniforms.uGlowColor.value.copy(pal.glow);
       },
-      update(dt, time, params, brazier, torch) {
+      update(dt, time, params, brazier, torch, baits) {
         const count = Math.max(200, Math.min(MAX_RATS, Math.round(params.ratCount || 2200)));
         ratMesh.count = count;
         eyeMesh.count = count;
 
         const speedMult = (params.swarmSpeed || 100) / 100;
-        const brazierRad = 4.65 * (params.brazierRadiusScale || 1.0) * (0.96 + 0.04 * brazier.currentFlicker);
+        const brazierRad = 4.55 * (params.brazierRadiusScale || 1.0) * (0.96 + 0.04 * brazier.currentFlicker);
         const torchActive = params.interactiveMouse && torch.intensity > 0.02;
         const torchRad = torchActive
-          ? 3.85 * (params.torchRadiusScale || 1.0) * (0.38 + 0.62 * Math.min(1.0, torch.intensity))
+          ? 4.65 * (params.torchRadiusScale || 1.0) * (0.38 + 0.62 * Math.min(1.0, torch.intensity))
           : 0.0;
         const flintActive = params.interactiveMouse && torch.flintFlash > 0.04;
         const flintRad = flintActive ? 2.15 * torch.flintFlash : 0.0;
+
+        // Filtra pedaços de carne ativos que não estejam diretamente sob fogo intenso
+        const activeBaits = [];
+        if (baits && baits.length) {
+          for (let b = 0; b < baits.length; b++) {
+            const bt = baits[b];
+            bt.eatingCount = 0;
+            if (!bt.active || bt.amount <= 0 || bt.falling) continue;
+            const dB = Math.hypot(bt.x - brazier.position.x, bt.z - brazier.position.z);
+            if (dB < brazierRad * 0.85) continue;
+            activeBaits.push(bt);
+          }
+        }
 
         // 1. Preenche Spatial Hash Grid centrado no frustum visível
         cellHead.fill(-1);
@@ -730,8 +743,9 @@
 
         const bx = brazier.position.x;
         const bz = brazier.position.z;
-        const tx = torch.pos.x;
-        const tz = torch.pos.z;
+        // Centro de repulsão da tocha compensando a paralaxe da chama elevada na câmera isométrica
+        const tx = torch.pos.x - 0.45;
+        const tz = torch.pos.z - 0.55;
         const fx = torch.flintPos.x;
         const fz = torch.flintPos.z;
 
@@ -745,24 +759,62 @@
         for (let i = 0; i < count; i++) {
           let x = rx[i];
           let z = rz[i];
+          const curVx = vx[i];
+          const curVz = vz[i];
 
-          // Campo de fluxo orgânico (faz a massa toda ondular em rios vivos)
-          const flowAng =
-            Math.sin(x * 0.16 + time * 0.42) * 1.85 +
-            Math.cos(z * 0.19 - time * 0.36) * 1.85 +
-            Math.sin((x + z) * 0.11 + time * 0.28);
+          // Campo de fluxo incompressível (curl/divergence-free): nunca acumula ratos num canto da tela!
+          const flowX =
+            Math.sin(z * 0.17 + time * 0.34) * 1.45 +
+            Math.cos((x - z) * 0.11 - time * 0.23) * 0.95;
+          const flowZ =
+            Math.cos(x * 0.17 - time * 0.31) * 1.45 +
+            Math.cos((x - z) * 0.11 - time * 0.23) * 0.95;
 
-          let ax = Math.cos(flowAng) * 2.25;
-          let az = Math.sin(flowAng) * 2.25;
+          let ax = flowX;
+          let az = flowZ;
 
           // Agitação nervosa individual
           jitterTimer[i] -= dt;
           if (jitterTimer[i] <= 0) {
-            jitterTimer[i] = 0.26 + Math.random() * 0.90;
+            jitterTimer[i] = 0.28 + Math.random() * 0.95;
             jitterAngle[i] = Math.random() * Math.PI * 2;
           }
-          ax += Math.cos(jitterAngle[i]) * 2.85;
-          az += Math.sin(jitterAngle[i]) * 2.85;
+          ax += Math.cos(jitterAngle[i]) * 2.6;
+          az += Math.sin(jitterAngle[i]) * 2.6;
+
+          // Verifica atração por pedaços de carne no chão (Ferramenta 2)
+          let feeding = false;
+          let feedStrength = 0.0;
+          let feedX = 0;
+          let feedZ = 0;
+          if (activeBaits.length > 0) {
+            let bestDist = 9.5;
+            let bestBait = null;
+            for (let b = 0; b < activeBaits.length; b++) {
+              const bt = activeBaits[b];
+              const d = Math.hypot(bt.x - x, bt.z - z);
+              if (d < bestDist) {
+                bestDist = d;
+                bestBait = bt;
+              }
+            }
+            if (bestBait) {
+              const dxB = bestBait.x - x;
+              const dzB = bestBait.z - z;
+              const invD = 1.0 / (bestDist || 0.001);
+              // Ratos correm em frenesi para cima da carne e se amontoam para comer
+              const pull = bestDist < 1.35 ? (18.0 * (bestDist / 1.35)) : (26.0 * (1.0 - bestDist / 9.5) + 6.0);
+              ax += dxB * invD * pull;
+              az += dzB * invD * pull;
+              if (bestDist < 1.55) {
+                feeding = true;
+                feedStrength = 1.0 - bestDist / 1.55;
+                feedX = bestBait.x;
+                feedZ = bestBait.z;
+                bestBait.eatingCount++;
+              }
+            }
+          }
 
           // Separação + contagem de densidade local via Spatial Hash
           let gx = Math.floor((x - originX) * invCell + halfGridW);
@@ -776,6 +828,10 @@
           let sepZ = 0;
           let neighbors = 0;
           let checked = 0;
+          // Quando estão comendo a carne, permitem amontoar muito mais juntos!
+          const sepRadius = feeding ? 0.34 : 0.74;
+          const sepRadiusSq = sepRadius * sepRadius;
+          const sepGain = feeding ? 7.5 : 14.5;
 
           for (let dz = -1; dz <= 1 && checked < 14; dz++) {
             const rowOff = (gz + dz) * GRID_W;
@@ -786,9 +842,9 @@
                   const ddx = x - rx[j];
                   const ddz = z - rz[j];
                   const d2 = ddx * ddx + ddz * ddz;
-                  if (d2 < 0.36 && d2 > 0.0001) {
+                  if (d2 < sepRadiusSq && d2 > 0.0001) {
                     const distN = Math.sqrt(d2);
-                    const push = (0.60 - distN) * 11.5 / distN;
+                    const push = (sepRadius - distN) * sepGain / distN;
                     sepX += ddx * push;
                     sepZ += ddz * push;
                     neighbors++;
@@ -803,55 +859,67 @@
           ax += sepX;
           az += sepZ;
 
-          let panic = 0.0;
-          let lookAtFire = false;
-          let fireLookX = 0;
-          let fireLookZ = 0;
+          let panic = feeding ? 0.65 : 0.0;
 
-          // Fotofobia: Braseiro Principal (clareira permanente + parede viva na borda)
+          // Fotofobia: Braseiro Principal — SEM atração! Se a luz está na frente, o rato DESVIA e segue caminho
           {
             const ddx = x - bx;
             const ddz = z - bz;
             const dist = Math.hypot(ddx, ddz) || 0.001;
+            const avoidOuter = brazierRad + 2.0;
             if (dist < brazierRad) {
               const t = 1.0 - dist / brazierRad;
-              const repel = (26.0 + t * 58.0);
+              const repel = 28.0 + t * 62.0;
               ax += (ddx / dist) * repel;
               az += (ddz / dist) * repel;
-              panic = Math.max(panic, 0.8 + t);
-            } else if (dist < brazierRad + 2.6) {
-              // Pressão na borda da luz: ratos tentam avançar mas param na linha de fogo
-              const rimPull = 4.2 * (1.0 - (dist - brazierRad) / 2.6);
-              ax -= (ddx / dist) * rimPull;
-              az -= (ddz / dist) * rimPull;
-              if (dist < brazierRad + 1.05 && layerPref[i] > 0.35) {
-                lookAtFire = true;
-                fireLookX = bx;
-                fireLookZ = bz;
+              panic = Math.max(panic, 0.85 + t);
+              feeding = false;
+            } else if (dist < avoidOuter) {
+              const nx = ddx / dist;
+              const nz = ddz / dist;
+              // Se o rato está indo em direção à luz, desvia tangencialmente contornando a clareira
+              const approach = -(curVx * nx + curVz * nz);
+              const k = 1.0 - (dist - brazierRad) / 2.0;
+              if (approach > -0.4) {
+                // Escolhe lado tangencial coerente com o movimento atual do rato
+                const crossSide = (curVx * (-nz) + curVz * nx) >= 0 ? 1.0 : -1.0;
+                const tangX = -nz * crossSide;
+                const tangZ =  nx * crossSide;
+                const steer = (7.5 + Math.max(0, approach) * 4.5) * k;
+                ax += tangX * steer + nx * (4.5 * k);
+                az += tangZ * steer + nz * (4.5 * k);
+              } else {
+                ax += nx * (2.5 * k);
+                az += nz * (2.5 * k);
               }
             }
           }
 
-          // Fotofobia: Tocha do Mouse (abre caminho e fecha logo atrás)
+          // Fotofobia: Tocha do Mouse — SEM atração! Afasta e desvia ao redor da chama
           if (torchActive) {
             const ddx = x - tx;
             const ddz = z - tz;
             const dist = Math.hypot(ddx, ddz) || 0.001;
+            const avoidOuter = torchRad + 1.8;
             if (dist < torchRad) {
               const t = 1.0 - dist / torchRad;
-              const repel = (30.0 + t * 68.0) * Math.min(1.15, torch.intensity);
+              const repel = (32.0 + t * 72.0) * Math.min(1.15, torch.intensity);
               ax += (ddx / dist) * repel;
               az += (ddz / dist) * repel;
               panic = Math.max(panic, 1.0 + t);
-            } else if (dist < torchRad + 2.2) {
-              // Pressão de fechamento imediato ao redor da tocha
-              const rimPull = 5.4 * (1.0 - (dist - torchRad) / 2.2);
-              ax -= (ddx / dist) * rimPull;
-              az -= (ddz / dist) * rimPull;
-              if (dist < torchRad + 0.9 && !lookAtFire && layerPref[i] > 0.3) {
-                lookAtFire = true;
-                fireLookX = tx;
-                fireLookZ = tz;
+              feeding = false;
+            } else if (dist < avoidOuter) {
+              const nx = ddx / dist;
+              const nz = ddz / dist;
+              const approach = -(curVx * nx + curVz * nz);
+              const k = 1.0 - (dist - torchRad) / 1.8;
+              if (approach > -0.3) {
+                const crossSide = (curVx * (-nz) + curVz * nx) >= 0 ? 1.0 : -1.0;
+                const tangX = -nz * crossSide;
+                const tangZ =  nx * crossSide;
+                const steer = (8.5 + Math.max(0, approach) * 5.0) * k * Math.min(1.0, torch.intensity);
+                ax += tangX * steer + nx * (4.8 * k);
+                az += tangZ * steer + nz * (4.8 * k);
               }
             }
           }
@@ -899,8 +967,8 @@
 
           // Integração de velocidade com amortecimento orgânico
           const damping = Math.exp(-3.4 * dt);
-          let nvx = vx[i] * damping + ax * dt;
-          let nvz = vz[i] * damping + az * dt;
+          let nvx = curVx * damping + ax * dt;
+          let nvz = curVz * damping + az * dt;
 
           const maxSpd = (3.6 + panic * 5.0) * speedMult;
           const spd = Math.hypot(nvx, nvz);
@@ -915,7 +983,7 @@
           x += nvx * dt;
           z += nvz * dt;
 
-          // Clamp rígido suave fora do frustum (evita qualquer rato escapar para o infinito)
+          // Clamp rígido suave fora do frustum
           const hardOut = 3.2;
           let hd = (x - eAx0) * eNx0 + (z - eAz0) * eNz0;
           if (hd < -hardOut) { const c = -hardOut - hd; x += eNx0 * c; z += eNz0 * c; }
@@ -929,18 +997,18 @@
           rx[i] = x;
           rz[i] = z;
 
-          // Empilhamento vertical 3D onde a horda se amontoa (especialmente na parede de luz)
+          // Empilhamento vertical 3D (mais alto quando estão se amontoando sobre a carne!)
           const densityFactor = Math.min(1.0, Math.max(0.0, (neighbors - 1.2) / 5.5));
+          const feedPile = feeding ? feedStrength * (0.28 + layerPref[i] * 0.58) : 0.0;
           const pileTarget =
-            densityFactor *
-            (0.07 + layerPref[i] * 0.38) *
-            (0.85 + 0.25 * Math.sin(time * 5.2 + phaseArr[i]));
-          ry[i] += (pileTarget - ry[i]) * Math.min(1.0, dt * 8.5);
+            (densityFactor * (0.06 + layerPref[i] * 0.34) + feedPile) *
+            (0.85 + 0.25 * Math.sin(time * (feeding ? 9.0 : 5.2) + phaseArr[i]));
+          ry[i] += (pileTarget - ry[i]) * Math.min(1.0, dt * 9.0);
 
-          // Orientação do rato (olha na direção do movimento ou fita o fogo na borda)
+          // Orientação do rato (segue o movimento ou morde a carne quando está comendo)
           let targetAngle = heading[i];
-          if (lookAtFire && spd < 2.2) {
-            targetAngle = Math.atan2(fireLookX - x, fireLookZ - z);
+          if (feeding) {
+            targetAngle = Math.atan2(feedX - x, feedZ - z) + Math.sin(time * 14.0 + phaseArr[i]) * 0.22;
           } else if (spd > 0.25) {
             targetAngle = Math.atan2(nvx, nvz);
           }

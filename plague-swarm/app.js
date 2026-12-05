@@ -13,6 +13,7 @@
     eyeColor: 0,
     eyeBrightness: 115,
     stoneTone: 0,
+    activeTool: 1,
     relightAtBrazier: true,
     interactiveMouse: true,
     showGui: isPreview,
@@ -73,11 +74,23 @@
 
   const brazier = window.PlagueEnv.createBrazier(scene, brazierPos);
 
-  // Sistema da Tocha do Mouse + Pederneira (1 clique falha, 2 cliques acende)
+  // Sistema da Tocha Improvisada (Ferramenta 1) + Pederneira
   const torch = window.PlagueTorch.createTorchSystem(scene, brazier.glowTex);
+
+  // Sistema de Isca de Carne + Manchas (Ferramenta 2)
+  const baitSystem = window.PlagueBait.createBaitSystem(scene);
 
   // Horda de ratos instanciados com olhos brilhantes
   const swarm = window.PlagueRats.createRatSwarm(scene, brazierPos);
+
+  function syncCanvasCursor() {
+    if (params.interactiveMouse) {
+      canvas.classList.add('custom-cursor');
+    } else {
+      canvas.classList.remove('custom-cursor');
+    }
+  }
+  syncCanvasCursor();
 
   // Projeção do cursor no chão (y = 0)
   const raycaster = new THREE.Raycaster();
@@ -112,7 +125,26 @@
     if (e.target && e.target.closest && e.target.closest('.lil-gui')) return;
     const hit = projectToGround(e.clientX, e.clientY);
     if (hit) {
-      torch.handlePointerDown(hit.x, hit.z, e.clientX, e.clientY, elapsedTime);
+      if (params.activeTool === 2) {
+        baitSystem.throwMeat(hit.x, hit.z);
+      } else {
+        torch.handlePointerDown(hit.x, hit.z, e.clientX, e.clientY, elapsedTime);
+      }
+    }
+  });
+
+  // Troca de ferramenta pelas teclas 1 (Tocha) e 2 (Carne)
+  let toolGuiCtrl = null;
+  function setActiveTool(toolNum) {
+    params.activeTool = toolNum === 2 ? 2 : 1;
+    if (toolGuiCtrl) toolGuiCtrl.updateDisplay();
+  }
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key === '1' || e.code === 'Digit1' || e.code === 'Numpad1') {
+      setActiveTool(1);
+    } else if (e.key === '2' || e.code === 'Digit2' || e.code === 'Numpad2') {
+      setActiveTool(2);
     }
   });
 
@@ -184,8 +216,15 @@
       })
       .name('Tom da Pedra')
       .onChange((v) => stoneFloor.setTone(Number(v)));
+    toolGuiCtrl = gui
+      .add(params, 'activeTool', {
+        '1 · Tocha Improvisada': 1,
+        '2 · Pedaço de Carne': 2,
+      })
+      .name('Ferramenta (1/2)')
+      .onChange((v) => setActiveTool(Number(v)));
     gui.add(params, 'relightAtBrazier').name('Reacender no Braseiro');
-    gui.add(params, 'interactiveMouse').name('Mouse Interativo');
+    gui.add(params, 'interactiveMouse').name('Mouse Interativo').onChange(() => syncCanvasCursor());
     gui.add(params, 'igniteTorch').name('Acender Tocha (2x Clique)');
     gui.add(params, 'strikeFlint').name('Pederneira Falha (1x Clique)');
     gui.add(params, 'extinguishTorch').name('Apagar Tocha');
@@ -225,10 +264,13 @@
     } else if (name === 'stoneTone') {
       params.stoneTone = Number(val) || 0;
       stoneFloor.setTone(params.stoneTone);
+    } else if (name === 'activeTool') {
+      setActiveTool(Number(val) === 1 ? 2 : 1);
     } else if (name === 'relightAtBrazier') {
       params.relightAtBrazier = Boolean(val);
     } else if (name === 'interactiveMouse') {
       params.interactiveMouse = Boolean(val);
+      syncCanvasCursor();
     } else if (name === 'showGui') {
       params.showGui = Boolean(val);
       syncGuiVisibility();
@@ -256,7 +298,8 @@
 
     brazier.update(elapsedTime, params.brazierRadiusScale);
     torch.update(dt, elapsedTime, params, brazierPos);
-    swarm.update(dt, elapsedTime, params, brazier, torch);
+    baitSystem.update(dt, elapsedTime, params, torch.pos);
+    swarm.update(dt, elapsedTime, params, brazier, torch, baitSystem.baits);
 
     renderer.render(scene, camera);
   }
