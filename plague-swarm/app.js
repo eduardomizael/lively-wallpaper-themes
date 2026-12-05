@@ -1,0 +1,247 @@
+(function () {
+  'use strict';
+
+  const urlParams = new URLSearchParams(window.location.search);
+  const isPreview = urlParams.has('preview');
+
+  const params = {
+    ratCount: 2200,
+    swarmSpeed: 100,
+    brazierRadiusScale: 1.0,
+    torchRadiusScale: 1.0,
+    torchDuration: 22,
+    eyeColor: 0,
+    eyeBrightness: 115,
+    relightAtBrazier: true,
+    interactiveMouse: true,
+    showGui: isPreview,
+    igniteTorch: () => {
+      if (torch) torch.ignite(torch.pos.x, torch.pos.z);
+    },
+    strikeFlint: () => {
+      if (torch) torch.strikeFlintFail(torch.pos.x, torch.pos.z);
+    },
+    extinguishTorch: () => {
+      if (torch) torch.extinguish();
+    },
+  };
+
+  const canvas = document.getElementById('plague-canvas');
+  const renderer = new THREE.WebGLRenderer({
+    canvas,
+    antialias: true,
+    powerPreference: 'high-performance',
+  });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.12;
+  if (THREE.SRGBColorSpace) {
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+  }
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x050406);
+  scene.fog = new THREE.FogExp2(0x050406, 0.0125);
+
+  // Câmera 3/4 isométrica com FOV estreito para profundidade cinematográfica
+  const camera = new THREE.PerspectiveCamera(
+    34,
+    window.innerWidth / window.innerHeight,
+    0.5,
+    120
+  );
+  camera.position.set(11.0, 19.5, 17.5);
+  camera.lookAt(0, 0, 0);
+
+  // Luz ambiente de cripta muito sutil (fria, apenas para silhueta no breu)
+  const hemiLight = new THREE.HemisphereLight(0x222c44, 0x060405, 0.28);
+  scene.add(hemiLight);
+
+  // Chão de lajotas medievais
+  window.PlagueEnv.createStoneFloor(scene);
+
+  // Braseiro principal (foco fixo mantendo uma clareira permanente)
+  const brazierPos = new THREE.Vector3(-2.6, 0, -0.6);
+  const brazier = window.PlagueEnv.createBrazier(scene, brazierPos);
+
+  // Sistema da Tocha do Mouse + Pederneira (1 clique falha, 2 cliques acende)
+  const torch = window.PlagueTorch.createTorchSystem(scene, brazier.glowTex);
+
+  // Horda de ratos instanciados com olhos brilhantes
+  const swarm = window.PlagueRats.createRatSwarm(scene, brazierPos);
+
+  // Projeção do cursor no chão (y = 0)
+  const raycaster = new THREE.Raycaster();
+  const pointerNdc = new THREE.Vector2();
+  const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  const intersectPoint = new THREE.Vector3();
+
+  function projectToGround(clientX, clientY) {
+    pointerNdc.x = (clientX / window.innerWidth) * 2 - 1;
+    pointerNdc.y = -(clientY / window.innerHeight) * 2 + 1;
+    raycaster.setFromCamera(pointerNdc, camera);
+    if (raycaster.ray.intersectPlane(groundPlane, intersectPoint)) {
+      return intersectPoint;
+    }
+    return null;
+  }
+
+  let elapsedTime = 0;
+
+  window.addEventListener('pointermove', (e) => {
+    if (!params.interactiveMouse) return;
+    const hit = projectToGround(e.clientX, e.clientY);
+    if (hit) {
+      torch.setTarget(hit.x, hit.z);
+    }
+  });
+
+  window.addEventListener('pointerdown', (e) => {
+    if (!params.interactiveMouse) return;
+    if (e.button !== 0) return;
+    // Ignora cliques dentro do painel lil-gui
+    if (e.target && e.target.closest && e.target.closest('.lil-gui')) return;
+    const hit = projectToGround(e.clientX, e.clientY);
+    if (hit) {
+      torch.handlePointerDown(hit.x, hit.z, e.clientX, e.clientY, elapsedTime);
+    }
+  });
+
+  // Projeção exata dos 4 cantos da câmera no plano y = 0 (zero cantos vazios em 16:9, 21:9, 32:9)
+  const cornerNdc = [
+    new THREE.Vector2(-1,  1), // TL
+    new THREE.Vector2( 1,  1), // TR
+    new THREE.Vector2( 1, -1), // BR
+    new THREE.Vector2(-1, -1), // BL
+  ];
+  const cornerWorld = [
+    new THREE.Vector3(),
+    new THREE.Vector3(),
+    new THREE.Vector3(),
+    new THREE.Vector3(),
+  ];
+
+  function handleResize() {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.75);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+    renderer.setSize(w, h);
+    renderer.setPixelRatio(dpr);
+
+    brazier.setPixelRatio(dpr);
+    torch.setPixelRatio(dpr);
+
+    let allHit = true;
+    for (let i = 0; i < 4; i++) {
+      raycaster.setFromCamera(cornerNdc[i], camera);
+      if (!raycaster.ray.intersectPlane(groundPlane, cornerWorld[i])) {
+        allHit = false;
+        break;
+      }
+    }
+    if (allHit) {
+      swarm.setFrustumQuad(cornerWorld[0], cornerWorld[1], cornerWorld[2], cornerWorld[3]);
+    }
+  }
+  window.addEventListener('resize', handleResize);
+  handleResize();
+
+  // Painel lil-gui opcional (aberto/recolhido no preview ou via propriedade do Lively)
+  let gui = null;
+  if (typeof window.lil !== 'undefined' && window.lil.GUI) {
+    gui = new window.lil.GUI({ title: 'Plague Swarm' });
+    gui.add(params, 'ratCount', 800, 3200, 100).name('Ratos');
+    gui.add(params, 'swarmSpeed', 50, 180, 5).name('Agitação (%)');
+    gui.add(params, 'brazierRadiusScale', 0.6, 1.6, 0.05).name('Raio Braseiro');
+    gui.add(params, 'torchRadiusScale', 0.6, 1.6, 0.05).name('Raio Tocha');
+    gui.add(params, 'torchDuration', 8, 60, 2).name('Duração Tocha (s)');
+    gui
+      .add(params, 'eyeColor', {
+        'Âmbar Brasa': 0,
+        'Vermelho Sangue': 1,
+        'Ouro Pálido': 2,
+        'Branco Espectral': 3,
+      })
+      .name('Cor dos Olhos')
+      .onChange((v) => swarm.setEyePalette(Number(v)));
+    gui.add(params, 'eyeBrightness', 40, 180, 5).name('Brilho Olhos (%)');
+    gui.add(params, 'relightAtBrazier').name('Reacender no Braseiro');
+    gui.add(params, 'interactiveMouse').name('Mouse Interativo');
+    gui.add(params, 'igniteTorch').name('Acender Tocha (2x Clique)');
+    gui.add(params, 'strikeFlint').name('Pederneira Falha (1x Clique)');
+    gui.add(params, 'extinguishTorch').name('Apagar Tocha');
+
+    gui.close();
+    if (!params.showGui) {
+      gui.domElement.classList.add('hidden-gui');
+    }
+  }
+
+  function syncGuiVisibility() {
+    if (!gui) return;
+    if (params.showGui) {
+      gui.domElement.classList.remove('hidden-gui');
+    } else {
+      gui.domElement.classList.add('hidden-gui');
+    }
+  }
+
+  // Integração com Lively Wallpaper
+  window.livelyPropertyListener = function (name, val) {
+    if (name === 'ratCount') {
+      params.ratCount = Math.max(800, Math.min(3200, Number(val) || 2200));
+    } else if (name === 'swarmSpeed') {
+      params.swarmSpeed = Number(val) || 100;
+    } else if (name === 'brazierRadius') {
+      params.brazierRadiusScale = (Number(val) || 100) / 100;
+    } else if (name === 'torchRadius') {
+      params.torchRadiusScale = (Number(val) || 100) / 100;
+    } else if (name === 'torchDuration') {
+      params.torchDuration = Math.max(8, Math.min(60, Number(val) || 22));
+    } else if (name === 'eyeColor') {
+      params.eyeColor = Number(val) || 0;
+      swarm.setEyePalette(params.eyeColor);
+    } else if (name === 'eyeBrightness') {
+      params.eyeBrightness = Number(val) || 115;
+    } else if (name === 'relightAtBrazier') {
+      params.relightAtBrazier = Boolean(val);
+    } else if (name === 'interactiveMouse') {
+      params.interactiveMouse = Boolean(val);
+    } else if (name === 'showGui') {
+      params.showGui = Boolean(val);
+      syncGuiVisibility();
+    }
+  };
+
+  // Pausa automática quando o Lively pausa o wallpaper / aba fica oculta
+  let paused = false;
+  let lastFrameMs = performance.now();
+
+  document.addEventListener('visibilitychange', () => {
+    paused = Boolean(document.hidden);
+    if (!paused) {
+      lastFrameMs = performance.now();
+    }
+  });
+
+  function animate(nowMs) {
+    requestAnimationFrame(animate);
+    if (paused) return;
+
+    const dt = Math.min(0.05, Math.max(0.001, (nowMs - lastFrameMs) / 1000));
+    lastFrameMs = nowMs;
+    elapsedTime += dt;
+
+    brazier.update(elapsedTime, params.brazierRadiusScale);
+    torch.update(dt, elapsedTime, params, brazierPos);
+    swarm.update(dt, elapsedTime, params, brazier, torch);
+
+    renderer.render(scene, camera);
+  }
+
+  requestAnimationFrame(animate);
+})();

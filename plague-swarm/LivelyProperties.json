@@ -1,0 +1,76 @@
+{
+  "ratCount": {
+    "text": "Quantidade de Ratos",
+    "type": "slider",
+    "min": 800,
+    "max": 3200,
+    "step": 100,
+    "value": 2200
+  },
+  "swarmSpeed": {
+    "text": "Agitação da Horda (%)",
+    "type": "slider",
+    "min": 50,
+    "max": 180,
+    "step": 5,
+    "value": 100
+  },
+  "brazierRadius": {
+    "text": "Raio da Clareira do Braseiro (%)",
+    "type": "slider",
+    "min": 60,
+    "max": 160,
+    "step": 5,
+    "value": 100
+  },
+  "torchRadius": {
+    "text": "Raio da Tocha do Mouse (%)",
+    "type": "slider",
+    "min": 60,
+    "max": 160,
+    "step": 5,
+    "value": 100
+  },
+  "torchDuration": {
+    "text": "Duração da Tocha (segundos)",
+    "type": "slider",
+    "min": 8,
+    "max": 60,
+    "step": 2,
+    "value": 22
+  },
+  "eyeColor": {
+    "text": "Cor do Brilho dos Olhos",
+    "type": "dropdown",
+    "value": 0,
+    "items": [
+      "Âmbar Brasa (Clássico)",
+      "Vermelho Sangue",
+      "Ouro Pálido",
+      "Branco Espectral"
+    ]
+  },
+  "eyeBrightness": {
+    "text": "Intensidade dos Olhos (%)",
+    "type": "slider",
+    "min": 40,
+    "max": 180,
+    "step": 5,
+    "value": 115
+  },
+  "relightAtBrazier": {
+    "text": "Reacender tocha ao passar pelo braseiro",
+    "type": "checkbox",
+    "value": true
+  },
+  "interactiveMouse": {
+    "text": "Interação com o mouse (tocha e pederneira)",
+    "type": "checkbox",
+    "value": true
+  },
+  "showGui": {
+    "text": "Exibir painel recolhido na tela",
+    "type": "checkbox",
+    "value": false
+  }
+}

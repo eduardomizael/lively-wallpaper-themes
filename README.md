@@ -1,6 +1,6 @@
 # Lively Wallpaper · Coleção de temas
 
-Seis papéis de parede animados para o Lively Wallpaper no Windows. Cada tema pode ser instalado e personalizado separadamente.
+Sete papéis de parede animados para o Lively Wallpaper no Windows. Cada tema pode ser instalado e personalizado separadamente.
 
 | Prévia | Tema | O que faz |
 | --- | --- | --- |
@@ -8,6 +8,7 @@ Seis papéis de parede animados para o Lively Wallpaper no Windows. Cada tema po
 | <img src="koi-pond/thumbnail.jpg" width="216" alt="Carpas em um lago"> | [Koi Pond](koi-pond/README.md) | Cinco variedades de carpa 3D com refração real da água reagem ao cursor e disputam petiscos. |
 | <img src="lantern-sky-clima-e-lua/thumbnail.jpg" width="216" alt="Lanternas no céu"> | [Lantern Sky · Edição Clima e Lua](lantern-sky-clima-e-lua/README.md) | Adaptação de Lantern Sky, de Dre, com Lua, Sol e clima local. |
 | <img src="ori-energy-spheres/thumbnail.jpg" width="216" alt="Cinco esferas de energia"> | [Energy Spheres](ori-energy-spheres/README.md) | Cinco esferas procedurais com vórtices, coroas e plasma, com suporte a WebGPU Compute e fallback WebGL2. |
+| <img src="plague-swarm/thumbnail.jpg" width="216" alt="Horda de ratos com olhos brilhantes"> | [Plague Swarm](plague-swarm/README.md) | Massa viva de ratos 3D com olhos brilhantes em visão isométrica, braseiro central e tocha com mecânica de pederneira inspirada em *A Plague Tale*. |
 | <img src="tucunare-lagoon/thumbnail.jpg" width="216" alt="Lagoa dos tucunarés"> | [Tucunaré Lagoon](tucunare-lagoon/README.md) | Dois tucunarés 3D e cardume de piranhas em visão lateral-isométrica com algas, cáusticas e iscas interativas. |
 | <img src="zodiac-sky/thumbnail.jpg" width="216" alt="Constelações do zodíaco"> | [Zodiac Sky · Constelações](zodiac-sky/README.md) | Céu estrelado com as 12 constelações do zodíaco: aproxima o mouse para revelar linhas e clique para revelar ilustrações etéreas que desvanecem suavemente. |
 
@@ -59,6 +60,7 @@ As contribuições originais de **Eduardo Mizael Clemente** estão sob a [licen�
 | [Koi Pond](koi-pond/README.md#créditos) | Three.js e lil-gui. Ruído celular e cáusticas com referências de Inigo Quilez e *The Book of Shaders*. |
 | [Lantern Sky · Edição Clima e Lua](lantern-sky-clima-e-lua/README.md#créditos-e-licença) | Tema original de **Dre**, com adaptações de Eduardo Mizael Clemente. SunCalc de Vladimir Agafonkin e dados de Open-Meteo, WeatherAPI e RainViewer. |
 | [Energy Spheres](ori-energy-spheres/README.md#créditos) | Referência visual de *Ori and the Blind Forest*, desenvolvido pela Moon Studios e publicado pela Microsoft Studios. Hash de David Hoskins. |
+| [Plague Swarm](plague-swarm/README.md#créditos) | Three.js e lil-gui. Inspirado nas hordas e mecânica de luz de *A Plague Tale* (Asobo Studio). |
 | [Tucunaré Lagoon](tucunare-lagoon/README.md) | Three.js e lil-gui. Cáusticas procedurais, algas subaquáticas, tucunarés 3D e cardume de piranhas. |
 | [Zodiac Sky · Constelações](zodiac-sky/README.md) | Atlas estelar interativo com as 12 constelações do zodíaco em estética etérea inspirada em cartas celestes clássicas. |
 

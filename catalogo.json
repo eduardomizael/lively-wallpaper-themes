@@ -35,6 +35,14 @@
     ]
   },
   {
+    "id": "plague-swarm",
+    "destino": "plague-swarm",
+    "arquivos": [
+      "LivelyInfo.json", "LivelyProperties.json", "index.html",
+      "thumbnail.jpg", "preview.gif", "README.md"
+    ]
+  },
+  {
     "id": "tucunare-lagoon",
     "destino": "tucunare-lagoon",
     "arquivos": [

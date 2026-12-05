@@ -1,0 +1,43 @@
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html, body {
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  background: #040304;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+#plague-canvas {
+  display: block;
+  width: 100vw;
+  height: 100vh;
+}
+
+.lil-gui.root {
+  --background-color: rgba(14, 9, 8, 0.84);
+  --text-color: #f3dfd0;
+  --title-background-color: rgba(34, 18, 12, 0.90);
+  --title-text-color: #ffdfc2;
+  --widget-color: rgba(74, 34, 18, 0.65);
+  --hover-color: rgba(110, 48, 22, 0.82);
+  --focus-color: rgba(152, 68, 28, 0.92);
+  --number-color: #ffae52;
+  --string-color: #ff7e47;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 138, 64, 0.22);
+  border-radius: 6px;
+  top: 12px !important;
+  right: 12px !important;
+  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+}
+
+.lil-gui.hidden-gui {
+  display: none !important;
+}

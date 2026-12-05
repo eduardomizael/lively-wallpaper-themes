@@ -1,0 +1,13 @@
+{
+  "AppVersion": "1.0.0.0",
+  "Title": "Plague Swarm · A Horda das Sombras",
+  "Thumbnail": "thumbnail.jpg",
+  "Preview": "preview.gif",
+  "Desc": "Uma massa viva de ratos com olhos brilhantes em visão isométrica 3D, inspirada em A Plague Tale. Um braseiro mantém uma clareira na escuridão enquanto o cursor funciona como uma tocha que se apaga com o tempo e acende com dois cliques (pederneira).",
+  "Author": "Eduardo Mizael Clemente",
+  "License": "MIT",
+  "Type": 1,
+  "FileName": "index.html",
+  "Arguments": "",
+  "IsAbsolutePath": false
+}
