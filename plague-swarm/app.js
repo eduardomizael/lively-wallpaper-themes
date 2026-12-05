@@ -69,8 +69,11 @@
   // Braseiro principal (foco fixo mantendo uma clareira permanente)
   const brazierPos = new THREE.Vector3(-2.6, 0, -0.6);
 
-  // Piso medieval 3D composto ao redor do braseiro (com dois tons selecionáveis)
-  const stoneFloor = window.PlagueEnv.createStoneFloor(scene, brazierPos, params.stoneTone);
+  // Piso medieval PBR multi-camada com anisotropia máxima da GPU e 9 zonas de descoberta
+  const maxAniso = renderer.capabilities && renderer.capabilities.getMaxAnisotropy
+    ? renderer.capabilities.getMaxAnisotropy()
+    : 16;
+  const stoneFloor = window.PlagueEnv.createStoneFloor(scene, brazierPos, params.stoneTone, maxAniso);
 
   const brazier = window.PlagueEnv.createBrazier(scene, brazierPos);
 

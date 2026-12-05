@@ -186,9 +186,10 @@
   // 1) Base limpa seamless cobrindo 100% do salão (16:9 e 21:9) com macro-manchas em coordenadas de mundo
   // 2) Área Heroica Central alinhada ao braseiro (fuligem + fraturas + marca escura de arrasto superior-direita)
   // 3) 3 Decals/Patches únicos de pedras quebradas e recessões espalhados fora da clareira
-  function createStoneFloor(scene, brazierPos, initialTone) {
+  function createStoneFloor(scene, brazierPos, initialTone, maxAniso) {
     const bx = brazierPos ? brazierPos.x : -2.6;
     const bz = brazierPos ? brazierPos.z : -0.6;
+    const aniso = Math.min(16, maxAniso || 16);
 
     const floorGroup = new THREE.Group();
     // Rotação alinhada à perspectiva horizontal da câmera isométrica (11, 19.5, 17.5 -> 0, 0, 0)
@@ -205,7 +206,7 @@
     const loader = new THREE.TextureLoader();
     const loadPbrTex = (url, isColor, repX, repY) => {
       const tex = loader.load(url);
-      tex.anisotropy = 8;
+      tex.anisotropy = aniso;
       if (repX && repY) {
         tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
         tex.repeat.set(repX, repY);
@@ -294,13 +295,19 @@
               fwp.x * uFloorRotCS.y + fwp.y * uFloorRotCS.x
             );
 
-            // Realce sutil de contraste mineral entre blocos claros e escuros
-            diffuseColor.rgb = clamp((diffuseColor.rgb - 0.14) * 1.22 + 0.14, 0.015, 1.0);
+            // Micro-detalhe mineral em alta frequência (resolução nativa de tela: elimina aspecto de baixa resolução!)
+            float microGrain1 = flNoise(fwp * 11.5);
+            float microGrain2 = flNoise(fwp * 27.0 + vec2(4.2, -3.1));
+            float microPore   = smoothstep(0.14, 0.24, microGrain2);
+            float microDetail = (microGrain1 - 0.5) * 0.14 + (microGrain2 - 0.5) * 0.10 - (1.0 - microPore) * 0.16;
 
-            float macroGrime = smoothstep(0.42, 0.82, flFbm(fwp * 0.14 + vec2(2.3, -4.1)));
-            float macroWear  = smoothstep(0.52, 0.86, flFbm(fwp * 0.21 + vec2(-6.7, 3.4)));
-            diffuseColor.rgb *= mix(1.0, 0.56, macroGrime * uGrimeStrength);
-            diffuseColor.rgb *= mix(1.0, 1.18, macroWear * (uGrimeStrength * 0.65));
+            // Realce sutil de contraste mineral entre blocos claros e escuros + micro-textura cristalina seca
+            diffuseColor.rgb = clamp((diffuseColor.rgb - 0.14) * 1.24 + 0.14 + vec3(microDetail * 0.22), 0.015, 1.0);
+
+            float macroGrime = smoothstep(0.40, 0.80, flFbm(fwp * 0.14 + vec2(2.3, -4.1)));
+            float macroWear  = smoothstep(0.50, 0.84, flFbm(fwp * 0.22 + vec2(-6.7, 3.4)));
+            diffuseColor.rgb *= mix(1.0, 0.52, macroGrime * uGrimeStrength);
+            diffuseColor.rgb *= mix(1.0, 1.20, macroWear * (uGrimeStrength * 0.65));
 
             // Rastro escuro contínuo de arrasto saindo da parte superior-direita do braseiro até sair da tela!
             vec2 dRel = floorLocalXZ - uDragStartLocal;
@@ -320,6 +327,16 @@
 
             float dragMask = clamp(max(startPool * 0.94, alongEnv * trackBody * streaks * breakup * 0.98), 0.0, 1.0);
             diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.042, 0.014, 0.012), dragMask * uDragStrength);
+            `
+          )
+          .replace(
+            '#include <normal_fragment_maps>',
+            `#include <normal_fragment_maps>
+            // Micro-bump mineral de alta frequência em coordenadas de mundo (nitidez 4K mesmo de perto!)
+            float mH0 = flNoise(vFloorWorldPos.xz * 22.0);
+            float mHx = flNoise((vFloorWorldPos.xz + vec2(0.035, 0.0)) * 22.0);
+            float mHz = flNoise((vFloorWorldPos.xz + vec2(0.0, 0.035)) * 22.0);
+            normal = normalize(normal + vec3((mH0 - mHx) * 0.42, (mH0 - mHz) * 0.42, 0.0));
             `
           );
       };
@@ -360,12 +377,24 @@
     heroMesh.receiveShadow = true;
     floorGroup.add(heroMesh);
 
-    // 3. Camada de 3 Patches/Decals Únicos (1 bem visível dentro da clareira livre de ratos + 2 externos)
+    // 3. Camada de 9 Zonas de Descoberta Únicas espalhadas por TODO o salão (para explorar com a tocha no escuro!)
     const decalMask = createFeatheredMaskTexture(192, true, 919);
     const decalSpecs = [
-      { id: 'decal-1', x: brazierLocalX - 7.8, z: brazierLocalZ + 4.2, size: 5.4 },
-      { id: 'decal-2', x: brazierLocalX - 2.35, z: brazierLocalZ + 1.55, size: 3.8 },
-      { id: 'decal-3', x: brazierLocalX - 6.8, z: brazierLocalZ - 5.2, size: 5.2 },
+      // Visível na clareira + entorno imediato
+      { id: 'decal-2', x: brazierLocalX - 2.35, z: brazierLocalZ + 1.55, size: 3.9, rot: 0.0 },
+      // Quadrante inferior-direito (perto de onde a tocha começa e abaixo dela)
+      { id: 'decal-7', x: brazierLocalX + 5.6,  z: brazierLocalZ + 3.2,  size: 5.2, rot: 0.0 },
+      { id: 'decal-4', x: brazierLocalX + 11.2, z: brazierLocalZ + 4.8,  size: 5.4, rot: Math.PI },
+      // Quadrante direito / extremo-direito (antigo braseiro apagado + bloco partido)
+      { id: 'decal-8', x: brazierLocalX + 12.6, z: brazierLocalZ - 1.2,  size: 5.8, rot: 0.0 },
+      { id: 'decal-6', x: brazierLocalX + 16.4, z: brazierLocalZ - 5.4,  size: 5.2, rot: Math.PI },
+      // Quadrante superior-direito (ao longo da exploração do rastro de arrasto no escuro)
+      { id: 'decal-9', x: brazierLocalX + 8.4,  z: brazierLocalZ - 7.6,  size: 5.4, rot: 0.0 },
+      // Quadrante superior-central e superior-esquerdo (no fundo escuro)
+      { id: 'decal-5', x: brazierLocalX - 1.2,  z: brazierLocalZ - 8.2,  size: 5.4, rot: 0.0 },
+      { id: 'decal-3', x: brazierLocalX - 9.4,  z: brazierLocalZ - 5.6,  size: 5.4, rot: Math.PI },
+      // Quadrante esquerdo e inferior-esquerdo (no escuro à esquerda do braseiro)
+      { id: 'decal-1', x: brazierLocalX - 10.6, z: brazierLocalZ + 3.6,  size: 5.6, rot: 0.0 },
     ];
 
     const allStoneMats = [baseMat, heroMat];
@@ -375,7 +404,7 @@
         color: startColor.clone(),
         map: loadPbrTex(`assets/${ds.id}-albedo.jpg`, true),
         normalMap: loadPbrTex(`assets/${ds.id}-normal.jpg`, false),
-        normalScale: new THREE.Vector2(0.68, 0.68),
+        normalScale: new THREE.Vector2(0.76, 0.76),
         roughnessMap: loadPbrTex(`assets/${ds.id}-rough.jpg`, false),
         roughness: 1.0,
         metalness: 0.0,
@@ -386,11 +415,14 @@
         polygonOffsetFactor: -2,
         polygonOffsetUnits: -2,
       });
+      // Mesma nitidez 4K + continuidade do rastro também sobre todos os decals!
+      applyWorldDetailShader(dMat, 0.85, 0.28);
       allStoneMats.push(dMat);
 
       const dMesh = new THREE.Mesh(new THREE.PlaneGeometry(ds.size, ds.size), dMat);
       dMesh.rotation.x = -Math.PI / 2;
-      dMesh.position.set(ds.x, 0.008, ds.z);
+      dMesh.rotation.z = ds.rot || 0;
+      dMesh.position.set(ds.x, 0.008 + i * 0.0002, ds.z);
       dMesh.receiveShadow = true;
       floorGroup.add(dMesh);
     }
