@@ -11,6 +11,7 @@
     brazierRadiusScale: 1.0,
     torchRadiusScale: 1.0,
     torchDuration: 22,
+    torchDurationVariance: 45,
     eyeColor: 0,
     eyeBrightness: 115,
     stoneTone: 0,
@@ -249,7 +250,8 @@
     gui.add(params, 'swarmSpeed', 50, 180, 5).name('Agitação (%)');
     gui.add(params, 'brazierRadiusScale', 0.6, 1.6, 0.05).name('Raio Braseiro');
     gui.add(params, 'torchRadiusScale', 0.6, 1.6, 0.05).name('Raio Tocha');
-    gui.add(params, 'torchDuration', 8, 60, 2).name('Duração Tocha (s)');
+    gui.add(params, 'torchDuration', 8, 60, 2).name('Duração Média Tocha (s)');
+    gui.add(params, 'torchDurationVariance', 0, 70, 5).name('Variação Duração (%)');
     gui
       .add(params, 'eyeColor', {
         'Âmbar Brasa': 0,
@@ -308,6 +310,8 @@
       params.torchRadiusScale = (Number(val) || 100) / 100;
     } else if (name === 'torchDuration') {
       params.torchDuration = Math.max(8, Math.min(60, Number(val) || 22));
+    } else if (name === 'torchDurationVariance') {
+      params.torchDurationVariance = Math.max(0, Math.min(70, Number(val) || 0));
     } else if (name === 'eyeColor') {
       params.eyeColor = Number(val) || 0;
       swarm.setEyePalette(params.eyeColor);

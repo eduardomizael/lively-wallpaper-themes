@@ -32,12 +32,20 @@
     "value": 100
   },
   "torchDuration": {
-    "text": "Duração da Tocha (segundos)",
+    "text": "Duração Média da Tocha (segundos)",
     "type": "slider",
     "min": 8,
     "max": 60,
     "step": 2,
     "value": 22
+  },
+  "torchDurationVariance": {
+    "text": "Variação da Duração da Tocha (%)",
+    "type": "slider",
+    "min": 0,
+    "max": 70,
+    "step": 5,
+    "value": 45
   },
   "eyeColor": {
     "text": "Cor do Brilho dos Olhos",

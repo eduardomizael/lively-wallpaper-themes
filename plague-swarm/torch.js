@@ -519,6 +519,9 @@
       holding: false,
       life: 0.0,
       lit: false,
+      durationVariance: 45, // % de variação (+/-) da duração a cada acendimento
+      currentDurationFactor: 1.0,
+      currentDurationSec: 22.0,
       intensity: 0.0,
       flintFlash: 0.0,
       flintPos: new THREE.Vector3(3.8, 0, 1.2),
@@ -595,6 +598,8 @@
         }
         this.lit = true;
         this.life = 1.0;
+        const spread = Math.max(0, Math.min(0.75, (this.durationVariance || 0) / 100));
+        this.currentDurationFactor = Math.max(0.3, 1.0 + (Math.random() * 2.0 - 1.0) * spread);
         this.flintFlash = Math.max(this.flintFlash, 1.0);
         // Explosão forte de faíscas da pederneira saindo da ponta do pano enrolado
         for (let i = 0; i < 42; i++) {
@@ -703,9 +708,16 @@
           }
         }
 
-        // A tocha se apaga gradualmente com o tempo
+        // Sincroniza o range de variação configurado para os próximos acendimentos
+        if (typeof params.torchDurationVariance === 'number') {
+          this.durationVariance = Math.max(0, Math.min(75, params.torchDurationVariance));
+        }
+
+        // A tocha se apaga gradualmente com o tempo (duração variável dentro do range sorteado ao acender)
         if (this.holding && this.lit) {
-          const duration = Math.max(6, params.torchDuration || 22);
+          const baseDuration = Math.max(6, params.torchDuration || 22);
+          const duration = Math.max(4, baseDuration * this.currentDurationFactor);
+          this.currentDurationSec = duration;
           this.life -= dt / duration;
           if (this.life <= 0) {
             this.extinguish();
