@@ -42,7 +42,7 @@
     });
     const groundGlow = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 3.4), groundGlowMat);
     groundGlow.rotation.x = -Math.PI / 2;
-    groundGlow.position.y = 0.105;
+    groundGlow.position.y = 0.025;
     group.add(groundGlow);
 
     // Halo de brilho da tocha
@@ -399,9 +399,9 @@
           positions[i3 + 1] += velocities[i3 + 1] * dt;
           positions[i3 + 2] += velocities[i3 + 2] * dt;
 
-          // Quique realista das faíscas no topo das lajotas 3D
-          if (positions[i3 + 1] < 0.095) {
-            positions[i3 + 1] = 0.095;
+          // Quique realista das faíscas no piso de pedra
+          if (positions[i3 + 1] < 0.035) {
+            positions[i3 + 1] = 0.035;
             velocities[i3 + 1] = Math.abs(velocities[i3 + 1]) * 0.38;
             velocities[i3] *= 0.72;
             velocities[i3 + 2] *= 0.72;

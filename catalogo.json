@@ -39,7 +39,12 @@
     "destino": "plague-swarm",
     "arquivos": [
       "LivelyInfo.json", "LivelyProperties.json", "index.html",
-      "thumbnail.jpg", "preview.gif", "README.md"
+      "thumbnail.jpg", "preview.gif", "README.md",
+      "assets/stone-base-albedo.jpg", "assets/stone-base-normal.jpg", "assets/stone-base-rough.jpg",
+      "assets/stone-hero-albedo.jpg", "assets/stone-hero-normal.jpg", "assets/stone-hero-rough.jpg",
+      "assets/decal-1-albedo.jpg", "assets/decal-1-normal.jpg", "assets/decal-1-rough.jpg",
+      "assets/decal-2-albedo.jpg", "assets/decal-2-normal.jpg", "assets/decal-2-rough.jpg",
+      "assets/decal-3-albedo.jpg", "assets/decal-3-normal.jpg", "assets/decal-3-rough.jpg"
     ]
   },
   {

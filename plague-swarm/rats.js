@@ -505,14 +505,12 @@
     const eyeMat = createEyesMaterial();
 
     const ratMesh = new THREE.InstancedMesh(ratGeom, ratMat, MAX_RATS);
-    ratMesh.position.y = 0.062;
     ratMesh.frustumCulled = false;
     ratMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     scene.add(ratMesh);
 
     // Compartilha o mesmo buffer de matrizes instanciadas entre corpos e olhos (metade da banda RAM/GPU)
     const eyeMesh = new THREE.InstancedMesh(eyeGeom, eyeMat, MAX_RATS);
-    eyeMesh.position.y = 0.062;
     eyeMesh.frustumCulled = false;
     eyeMesh.instanceMatrix = ratMesh.instanceMatrix;
     scene.add(eyeMesh);
