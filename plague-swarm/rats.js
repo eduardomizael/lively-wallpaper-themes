@@ -704,22 +704,34 @@
         eyeMat.uniforms.uCoreColor.value.copy(pal.core);
         eyeMat.uniforms.uGlowColor.value.copy(pal.glow);
       },
-      update(dt, time, params, brazier, torchSys, baitSys) {
+      update(dt, time, params, brazier, torchSys, baitSys, propsSys) {
         const count = Math.max(200, Math.min(MAX_RATS, Math.round(params.ratCount || 2200)));
         ratMesh.count = count;
         eyeMesh.count = count;
 
         const speedMult = (params.swarmSpeed || 100) / 100;
-        const brazierRad = 4.55 * (params.brazierRadiusScale || 1.0) * (0.96 + 0.04 * brazier.currentFlicker);
+        // Raio real do braseiro varia dinamicamente com o combustível (enorme com chama forte, quase nulo em brasa!)
+        const brazierRad = (brazier.effectiveRadius || 4.55) * (0.97 + 0.03 * Math.min(1.4, brazier.currentFlicker));
         const rScale = params.torchRadiusScale || 1.0;
 
         const flintActive = params.interactiveMouse && torchSys.flintFlash > 0.04;
         const flintRad = flintActive ? 2.15 * torchSys.flintFlash : 0.0;
 
-        // Coleta todas as tochas acesas/apagando (na mão OU deixadas no chão!) e tochas apagadas na mão
+        // Verifica se o jogador está segurando alguma tocha ACESA em uma das mãos
+        const allTorches = torchSys.torches || [];
+        let holdingLitTorch = false;
+        for (let tIdx = 0; tIdx < allTorches.length; tIdx++) {
+          const t = allTorches[tIdx];
+          if ((t.location === 'left' || t.location === 'right') && t.intensity > 0.02) {
+            holdingLitTorch = true;
+            break;
+          }
+        }
+
+        // Coleta tochas acesas (na mão OU no chão), tochas apagadas na mão (só se NÃO houver tocha acesa na outra mão!) e tochas apagadas no chão
         const litTorches = [];
         const unlitHeldTorches = [];
-        const allTorches = torchSys.torches || [];
+        const unlitGroundTorches = [];
         for (let tIdx = 0; tIdx < allTorches.length; tIdx++) {
           const t = allTorches[tIdx];
           if (t.intensity > 0.02) {
@@ -732,15 +744,30 @@
               intensity: t.intensity,
             });
           } else if ((t.location === 'left' || t.location === 'right') && params.interactiveMouse) {
-            // Tocha apagada na mão: ratos avançam sobre ela e derrubam ao encostar!
-            const dB = Math.hypot(t.pos.x - brazier.position.x, t.pos.z - brazier.position.z);
-            if (dB > brazierRad * 0.88) {
-              unlitHeldTorches.push({ torch: t, x: t.pos.x, z: t.pos.z, hits: 0 });
+            // Se está com tocha acesa na outra mão, fugir da luz PREVALECE (não atacam a tocha apagada!)
+            if (!holdingLitTorch) {
+              const dB = Math.hypot(t.pos.x - brazier.position.x, t.pos.z - brazier.position.z);
+              if (dB > brazierRad * 0.88) {
+                unlitHeldTorches.push({ torch: t, x: t.pos.x, z: t.pos.z, hits: 0 });
+              }
             }
+          } else if (t.location === 'ground' && t.burnState === 'out' && !t.ratContaminated) {
+            unlitGroundTorches.push({ torch: t, x: t.pos.x, z: t.pos.z, stepped: false });
           }
         }
 
-        // Carne segurada na mão esquerda ou direita: se encostar nos ratos, cai imediatamente no chão!
+        // Fragmentos de carvão/madeira pousados no chão: se ratos chegarem neles, arrastam para mais longe!
+        const groundFragments = [];
+        if (propsSys && propsSys.fragments) {
+          for (let fIdx = 0; fIdx < propsSys.fragments.length; fIdx++) {
+            const f = propsSys.fragments[fIdx];
+            if (f.location !== 'ground') continue;
+            groundFragments.push({ frag: f, x: f.pos.x, z: f.pos.z, pushX: 0, pushZ: 0, carriers: 0 });
+          }
+        }
+
+        // Carne segurada na mão esquerda ou direita:
+        // Se estiver com tocha acesa na outra mão, ratos cercam a borda da luz tentando atacar a carne!
         const heldMeats = [];
         if (baitSys && params.interactiveMouse) {
           const hNames = ['left', 'right'];
@@ -748,7 +775,7 @@
             const hn = hNames[h];
             if (!baitSys.holding[hn]) continue;
             const mp = baitSys.handMeatPos[hn];
-            heldMeats.push({ hand: hn, x: mp.x, z: mp.z, hits: 0 });
+            heldMeats.push({ hand: hn, x: mp.x, z: mp.z, hits: 0, attractRad: holdingLitTorch ? 11.0 : 6.0 });
           }
         }
 
@@ -840,19 +867,47 @@
             }
           }
 
-          // Se há carne segurada na mão, checa contato com ratos (se encostar, cai imediatamente no chão!)
+          // Se há carne segurada na mão: ratos cercam a borda da luz da tocha tentando atacar (e derrubam se encostar!)
           for (let m = 0; m < heldMeats.length; m++) {
             const hm = heldMeats[m];
             const dxM = hm.x - x;
             const dzM = hm.z - z;
             const dM = Math.hypot(dxM, dzM) || 0.001;
-            if (dM < 5.5) {
-              const pullM = 14.0 * (1.0 - dM / 5.5);
+            if (dM < hm.attractRad) {
+              const pullM = holdingLitTorch
+                ? (22.0 * (1.0 - dM / hm.attractRad) + 5.5)
+                : (14.0 * (1.0 - dM / hm.attractRad) + 2.5);
               ax += (dxM / dM) * pullM;
               az += (dzM / dM) * pullM;
               if (dM < 0.85) {
                 hm.hits++;
               }
+            }
+          }
+
+          // Verifica se o rato passou por cima de alguma tocha apagada no chão (inutiliza para pederneira!)
+          for (let ug = 0; ug < unlitGroundTorches.length; ug++) {
+            const ugt = unlitGroundTorches[ug];
+            if (!ugt.stepped) {
+              const dUG = Math.hypot(ugt.x - x, ugt.z - z);
+              if (dUG < 0.85) {
+                ugt.stepped = true;
+              }
+            }
+          }
+
+          // Verifica se o rato alcançou algum fragmento de carvão/madeira no chão (para arrastar para longe!)
+          for (let gf = 0; gf < groundFragments.length; gf++) {
+            const gfo = groundFragments[gf];
+            const dGF = Math.hypot(gfo.x - x, gfo.z - z);
+            if (dGF < 0.90) {
+              gfo.carriers++;
+              // Direção para longe do braseiro + movimento do rato
+              const awayX = gfo.x - bx;
+              const awayZ = gfo.z - bz;
+              const awayLen = Math.hypot(awayX, awayZ) || 1.0;
+              gfo.pushX += (awayX / awayLen) * 0.75 + curVx * 0.15;
+              gfo.pushZ += (awayZ / awayLen) * 0.75 + curVz * 0.15;
             }
           }
 
@@ -1129,10 +1184,28 @@
           matArray[mOff + 15] = 1.0;
         }
 
-        // Se os ratos encostaram em uma tocha apagada na mão, ela cai no chão ali mesmo!
+        // Se os ratos encostaram em uma tocha apagada na mão (sem outra tocha acesa), ela cai no chão!
         for (let u = 0; u < unlitHeldTorches.length; u++) {
           if (unlitHeldTorches[u].hits >= 1) {
             torchSys.knockOutOfHand(unlitHeldTorches[u].torch);
+          }
+        }
+
+        // Se ratos passaram por cima de uma tocha apagada no chão, ela não pode mais ser acesa com pederneira!
+        for (let ug = 0; ug < unlitGroundTorches.length; ug++) {
+          if (unlitGroundTorches[ug].stepped) {
+            torchSys.markRatContaminated(unlitGroundTorches[ug].torch);
+          }
+        }
+
+        // Se ratos alcançaram fragmentos de carvão/madeira no chão, arrastam-nos para mais longe!
+        if (propsSys) {
+          for (let gf = 0; gf < groundFragments.length; gf++) {
+            const gfo = groundFragments[gf];
+            if (gfo.carriers >= 1) {
+              const pLen = Math.hypot(gfo.pushX, gfo.pushZ) || 1.0;
+              propsSys.dragFragmentByRats(gfo.frag, gfo.pushX / pLen, gfo.pushZ / pLen, dt);
+            }
           }
         }
 
@@ -1151,7 +1224,7 @@
         ratMat.uniforms.uTime.value = time;
         ratMat.uniforms.uBrazierPos.value.copy(brazier.light.position);
         ratMat.uniforms.uBrazierPower.value = brazier.currentFlicker;
-        ratMat.uniforms.uBrazierRadius.value = 11.0 * (params.brazierRadiusScale || 1.0);
+        ratMat.uniforms.uBrazierRadius.value = Math.max(2.2, brazierRad * 2.4);
 
         const t0 = allTorches[0];
         const t1 = allTorches[1];

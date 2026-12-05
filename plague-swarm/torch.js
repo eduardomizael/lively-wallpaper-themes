@@ -515,6 +515,7 @@
         // Estado físico e de combustão
         location: 'ground', // 'ground' | 'left' | 'right' | 'thrown'
         burnState: 'out',   // 'burning' | 'dying' | 'out'
+        ratContaminated: false, // true quando ratos passaram por cima (inutilizada para pederneira até voltar ao braseiro!)
         pos: new THREE.Vector3(sp.x, 0.11, sp.z),
         prevPos: new THREE.Vector3(sp.x, 0.11, sp.z),
         vel: new THREE.Vector3(0, 0, 0),
@@ -547,6 +548,7 @@
     function igniteTorch(t, withSparks) {
       if (!t) return;
       t.burnState = 'burning';
+      t.ratContaminated = false;
       t.burnDuration = rollRandomRange(baseBurnDuration, durationVariancePct, 5.0);
       t.burnTimer = t.burnDuration;
       // Tempo da fase "apagando" também é sorteado independentemente!
@@ -672,17 +674,25 @@
         t.windStress = 0;
       },
 
-      // Quando uma tocha apagada na mão encosta nos ratos, ela cai no chão e fica lá até ser buscada!
+      // Quando uma tocha apagada na mão encosta nos ratos, ela cai no chão e fica inutilizada para pederneira!
       knockOutOfHand(t) {
         if (!t || (t.location !== 'left' && t.location !== 'right')) return false;
         const kickAng = Math.random() * Math.PI * 2;
         const spd = 1.1 + Math.random() * 1.0;
         t.location = 'thrown';
+        t.ratContaminated = true;
         t.vel.set(Math.cos(kickAng) * spd, 1.05 + Math.random() * 0.65, Math.sin(kickAng) * spd);
         t.rxVel = (Math.random() - 0.5) * 6.0;
         t.rzVel = (Math.random() - 0.5) * 6.0;
         t.windStress = 0;
         return true;
+      },
+
+      // Quando ratos passam por cima de uma tocha apagada no chão, ela não pode mais ser acesa na pederneira!
+      markRatContaminated(t) {
+        if (t && t.burnState === 'out') {
+          t.ratContaminated = true;
+        }
       },
 
       emitFlintSparks(x, y, z, strongFail) {
@@ -707,9 +717,9 @@
         }
       },
 
-      // Pederneira: SÓ pode ser acionada quando a outra mão está livre!
-      // E SÓ pode reacender a tocha quando ela está no estado 'dying' (apagando).
-      // Tocha 'out' (apagada) NUNCA acende na pederneira — precisa voltar ao braseiro!
+      // Pederneira na tocha: SÓ pode ser acionada quando a outra mão está livre!
+      // Pode acender tanto em 'dying' quanto em 'out' (independente do motivo que apagou).
+      // ÚNICA restrição: se os ratos já passaram por cima (ratContaminated === true), só acende de volta no braseiro!
       handleFlintClick(targetTorch, clientX, clientY, nowSec) {
         if (!targetTorch) return;
         const fx = targetTorch.tipWorldPos.x;
@@ -720,27 +730,51 @@
         const distPx = Math.hypot(clientX - this.lastFlintClickPos.x, clientY - this.lastFlintClickPos.y);
 
         if (dtClick > 0.03 && dtClick <= 0.45 && distPx <= 80) {
-          // 2 cliques rápidos: só tenta acender se estiver APAGANDO ('dying')!
-          if (targetTorch.burnState === 'dying') {
+          if (!targetTorch.ratContaminated && targetTorch.burnState !== 'burning') {
             if (Math.random() < 0.58) {
               igniteTorch(targetTorch, true);
             } else {
               this.emitFlintSparks(fx, fy, fz, true);
             }
           } else {
-            // Se já está apagada ('out') ou firme ('burning'), solta faísca mas não acende!
-            this.emitFlintSparks(fx, fy, fz, targetTorch.burnState === 'out');
+            // Se ratos passaram por cima (inutilizada) ou se já está firme, solta faísca mas não acende!
+            this.emitFlintSparks(fx, fy, fz, targetTorch.ratContaminated);
           }
           this.lastFlintClickTime = -10;
         } else {
-          // 1 clique: sempre solta apenas uma faisquinha curta
           this.emitFlintSparks(fx, fy, fz, false);
           this.lastFlintClickTime = nowSec;
           this.lastFlintClickPos.set(clientX, clientY);
         }
       },
 
-      update(dt, time, params, bPos, handsBusyCount) {
+      // Pederneira diretamente no braseiro quando ele está apenas em brasa ('ember')
+      handleBrazierFlintClick(brazier, clientX, clientY, nowSec) {
+        if (!brazier || !brazier.isEmber()) return;
+        const fx = brazier.position.x;
+        const fy = 1.05;
+        const fz = brazier.position.z;
+
+        const dtClick = nowSec - this.lastFlintClickTime;
+        const distPx = Math.hypot(clientX - this.lastFlintClickPos.x, clientY - this.lastFlintClickPos.y);
+
+        if (dtClick > 0.03 && dtClick <= 0.45 && distPx <= 80) {
+          const lit = brazier.tryFlintRelight();
+          this.emitFlintSparks(fx, fy, fz, true);
+          if (lit) {
+            this.flintFlash = 1.0;
+          }
+          this.lastFlintClickTime = -10;
+        } else {
+          this.emitFlintSparks(fx, fy, fz, false);
+          this.lastFlintClickTime = nowSec;
+          this.lastFlintClickPos.set(clientX, clientY);
+        }
+      },
+
+      update(dt, time, params, brazier, handsBusyCount) {
+        const bPos = brazier ? brazier.position : null;
+        const brazierCanLight = brazier ? brazier.canLightTorch() : true;
         baseBurnDuration = Math.max(6, params.torchDuration || 22);
         durationVariancePct = typeof params.torchDurationVariance === 'number' ? params.torchDurationVariance : 45;
         baseDyingDuration = Math.max(2.5, baseBurnDuration * 0.26);
@@ -789,8 +823,8 @@
               }
             }
 
-            // Passar no braseiro acende/reabastece a tocha (única forma de acender tocha apagada!)
-            if (params.relightAtBrazier && bPos) {
+            // Passar no braseiro aceso acende/reabastece a tocha e limpa contaminação dos ratos!
+            if (params.relightAtBrazier && bPos && brazierCanLight) {
               const dBrazier = Math.hypot(t.pos.x - bPos.x, t.pos.z - bPos.z);
               if (dBrazier < 1.95) {
                 if (t.burnState !== 'burning' || t.burnTimer < t.burnDuration * 0.75) {

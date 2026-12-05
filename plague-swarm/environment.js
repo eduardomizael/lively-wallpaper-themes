@@ -786,6 +786,7 @@
 
     // Chamas multi-camada com domain warping
     const flameMats = [];
+    const flameMeshes = [];
     const flamePlaneGeom = new THREE.PlaneGeometry(1.55, 2.25, 5, 10);
     flamePlaneGeom.translate(0, 1.04, 0);
 
@@ -796,6 +797,7 @@
       mesh.rotation.y = (i / 4) * Math.PI;
       mesh.position.y = 0.88;
       group.add(mesh);
+      flameMeshes.push(mesh);
     }
 
     // Halo de brilho suave
@@ -951,46 +953,155 @@
 
     scene.add(group);
 
-    return {
+    // Estado dinâmico do combustível do braseiro
+    // flare: chama viva (madeira sobe alto, mas consome exponencialmente mais rápido)
+    // coalReserve: brasa densa (carvão sobe menos o pico, mas sustenta o fogo por muito mais tempo)
+    const brazierApi = {
       group,
       position: position.clone(),
       light,
       lowLight,
       glowTex,
+      state: 'lit', // 'lit' | 'ember'
+      flare: 0.96,
+      coalReserve: 0.82,
+      fireLevel: 1.0,
+      effectiveRadius: 4.55,
       currentFlicker: 1.0,
+
       setPixelRatio(dpr) {
         sparkMat.uniforms.uPixelRatio.value = dpr;
         smokeMat.uniforms.uPixelRatio.value = dpr;
       },
-      update(time, radiusScale) {
+
+      isEmber() {
+        return this.state === 'ember';
+      },
+
+      canLightTorch() {
+        return this.state === 'lit' && this.fireLevel > 0.14;
+      },
+
+      // Alimenta o braseiro com madeira (chama forte, queima rápida) ou carvão (chama moderada, longa duração)
+      feedFuel(type, potency) {
+        const p = Math.max(0.45, Math.min(1.8, potency || 1.0));
+        if (type === 'wood') {
+          this.coalReserve = Math.min(2.4, this.coalReserve + 0.14 * p);
+          if (this.state === 'lit') {
+            this.flare = Math.min(2.25, this.flare + 0.56 * p);
+          } else {
+            this.coalReserve = Math.min(2.4, this.coalReserve + 0.22 * p);
+          }
+        } else {
+          // Carvão: menos pico, muito mais sustentação
+          this.coalReserve = Math.min(2.4, this.coalReserve + 0.68 * p);
+          if (this.state === 'lit') {
+            this.flare = Math.min(2.25, this.flare + 0.20 * p);
+          }
+        }
+      },
+
+      // Pederneira no braseiro quando está apenas em brasa ('ember'): chance de reacender chama inicial fraca
+      tryFlintRelight() {
+        if (this.state !== 'ember') return false;
+        if (Math.random() < 0.58) {
+          this.state = 'lit';
+          // Chama inicial fraca: precisa ser alimentada logo com carvão/madeira senão volta a apagar!
+          this.flare = 0.28 + Math.min(0.25, this.coalReserve * 0.35);
+          return true;
+        }
+        return false;
+      },
+
+      update(dt, time, radiusScale) {
+        const safeDt = Math.min(0.05, Math.max(0.001, dt || 0.016));
+
+        // 1. Dinâmica de queima (quanto mais forte a chama, mais depressa consome!)
+        if (this.state === 'lit') {
+          if (this.coalReserve > 0.001) {
+            const coalConsume = Math.min(this.coalReserve, safeDt * (0.011 + 0.007 * Math.min(1.6, this.flare)));
+            this.coalReserve -= coalConsume;
+            if (this.flare < 0.78) {
+              this.flare = Math.min(0.78, this.flare + coalConsume * 1.65);
+            }
+          }
+
+          // Consumo não-linear: chama muito forte abre muita luz, porém dura bem menos!
+          const burnRate = 0.017 + Math.pow(Math.max(0, this.flare), 1.85) * 0.044;
+          this.flare = Math.max(0, this.flare - safeDt * burnRate);
+
+          if (this.flare <= 0.025 && this.coalReserve <= 0.01) {
+            this.state = 'ember';
+            this.flare = 0;
+            this.coalReserve = 0;
+          }
+        }
+
+        const targetLevel = this.state === 'lit' ? Math.max(0.08, this.flare) : 0.0;
+        this.fireLevel += (targetLevel - this.fireLevel) * Math.min(1.0, safeDt * 4.5);
+
         const flicker =
           1.0 +
           Math.sin(time * 7.3) * 0.055 +
           Math.sin(time * 13.7 + 1.2) * 0.035 +
           Math.sin(time * 23.1 + 2.7) * 0.02;
-        this.currentFlicker = flicker;
+
+        const lvl = this.fireLevel;
+        this.currentFlicker = this.state === 'ember' ? (0.06 + 0.025 * Math.sin(time * 3.1)) : (flicker * Math.min(1.55, 0.25 + lvl * 0.75));
 
         coalMat.uniforms.uTime.value = time;
         sparkMat.uniforms.uTime.value = time;
         smokeMat.uniforms.uTime.value = time;
+
+        const showFlames = lvl > 0.04;
+        const flameScaleW = 0.42 + Math.pow(Math.min(2.2, lvl), 0.72) * 0.58;
+        const flameScaleH = 0.28 + Math.pow(Math.min(2.2, lvl), 0.88) * 0.74;
         for (let i = 0; i < flameMats.length; i++) {
+          flameMeshes[i].visible = showFlames;
+          flameMeshes[i].scale.set(flameScaleW, flameScaleH, flameScaleW);
           flameMats[i].uniforms.uTime.value = time;
-          flameMats[i].uniforms.uIntensity.value = 0.92 + (flicker - 1.0) * 1.5;
+          flameMats[i].uniforms.uIntensity.value = Math.min(1.35, (0.25 + lvl * 0.72) + (flicker - 1.0) * 1.4);
         }
 
+        sparks.visible = lvl > 0.14;
+        smoke.visible = lvl > 0.05 || this.state === 'ember';
+
         const rScale = radiusScale || 1.0;
-        light.intensity = 56 * flicker * (0.8 + 0.2 * rScale);
-        light.distance = 28 * rScale;
-        light.position.x = position.x + Math.sin(time * 6.1) * 0.07;
-        light.position.z = position.z + Math.cos(time * 5.3) * 0.07;
+        if (this.state === 'ember') {
+          // Estado de brasa: luminosidade praticamente nula (os ratos avançam quase até o braseiro!)
+          const emberPulse = 0.85 + 0.15 * Math.sin(time * 2.8);
+          light.intensity = 2.6 * emberPulse;
+          light.distance = 4.2;
+          lowLight.intensity = 2.2 * emberPulse;
+          lowLight.distance = 3.2;
+          glowSprite.visible = true;
+          glowSprite.scale.set(1.35 * emberPulse, 1.35 * emberPulse, 1);
+          glowMat.opacity = 0.16;
+          groundGlowMat.opacity = 0.05;
+          this.effectiveRadius = 0.95;
+        } else {
+          // Chama ativa: raio de luz cresce com a força do fogo (pode abrir muito quando bem alimentado!)
+          const powerRadiusMult = 0.34 + Math.pow(Math.min(2.25, lvl), 0.62) * 0.66;
+          light.intensity = 56 * flicker * (0.18 + Math.pow(lvl, 0.88) * 0.82) * (0.8 + 0.2 * rScale);
+          light.distance = 28 * rScale * powerRadiusMult;
+          light.position.x = position.x + Math.sin(time * 6.1) * 0.07;
+          light.position.z = position.z + Math.cos(time * 5.3) * 0.07;
 
-        lowLight.intensity = 12 * flicker;
-        lowLight.distance = 16 * rScale;
+          lowLight.intensity = 12 * flicker * (0.25 + lvl * 0.75);
+          lowLight.distance = 16 * rScale * powerRadiusMult;
 
-        glowSprite.scale.set(4.8 * flicker, 4.8 * flicker, 1);
-        glowMat.opacity = 0.52 + (flicker - 1.0) * 0.75;
+          glowSprite.visible = true;
+          const gs = (1.9 + lvl * 2.9) * flicker;
+          glowSprite.scale.set(gs, gs, 1);
+          glowMat.opacity = Math.min(0.72, 0.18 + lvl * 0.37);
+          groundGlowMat.opacity = Math.min(0.40, 0.08 + lvl * 0.20);
+
+          this.effectiveRadius = 4.55 * rScale * powerRadiusMult;
+        }
       },
     };
+
+    return brazierApi;
   }
 
   global.PlagueEnv = {

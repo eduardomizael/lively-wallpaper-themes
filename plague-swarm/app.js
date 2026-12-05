@@ -106,7 +106,11 @@
   }
 
   function hasItemInHand(hand) {
-    return Boolean(torch.getHeldTorch(hand) || baitSystem.holding[hand]);
+    return Boolean(
+      torch.getHeldTorch(hand) ||
+      baitSystem.holding[hand] ||
+      sceneProps.getHeldFragment(hand)
+    );
   }
   function getHandsBusyCount() {
     return (hasItemInHand('left') ? 1 : 0) + (hasItemInHand('right') ? 1 : 0);
@@ -170,7 +174,10 @@
 
     hoveringProp =
       Boolean(torch.hitTestGroundTorch(hit.x, hit.z)) ||
-      sceneProps.hitTestHangingMeat(raycaster, hit);
+      Boolean(sceneProps.hitTestGroundFragment(hit.x, hit.z)) ||
+      Boolean(baitSystem.hitTestGroundMeat(hit.x, hit.z)) ||
+      sceneProps.hitTestHangingMeat(raycaster, hit) ||
+      (brazier.isEmber() && Math.hypot(hit.x - brazierPos.x, hit.z - brazierPos.z) < 1.65);
     syncCanvasCursor();
   });
 
@@ -205,7 +212,23 @@
       return;
     }
 
-    // 2. Se passou sobre a carne pendurada -> pega um pedaço de carne nessa mão!
+    // 2. Se passou sobre um fragmento de carvão ou madeira no chão -> pega nessa mão!
+    const groundFrag = sceneProps.hitTestGroundFragment(hit.x, hit.z);
+    if (groundFrag) {
+      sceneProps.pickUpFragment(groundFrag, hand);
+      syncCanvasCursor();
+      return;
+    }
+
+    // 3. Se passou sobre um pedaço de carne caído no chão -> pega novamente nessa mão!
+    const groundMeat = baitSystem.hitTestGroundMeat(hit.x, hit.z);
+    if (groundMeat) {
+      baitSystem.pickUpGroundMeat(groundMeat, hand);
+      syncCanvasCursor();
+      return;
+    }
+
+    // 4. Se passou sobre a carne pendurada no poste alto -> pega um pedaço de carne nessa mão!
     if (sceneProps.hitTestHangingMeat(raycaster, hit)) {
       baitSystem.pickUpMeat(hand, hit.x, hit.z);
       sceneProps.triggerMeatPickup();
@@ -213,7 +236,13 @@
       return;
     }
 
-    // 3. Mão vazia clicando no vazio: se a OUTRA mão segura uma tocha, bate a pederneira!
+    // 5. Se o braseiro está apenas em brasa ('ember') e clicou sobre ele -> pederneira no braseiro!
+    if (brazier.isEmber() && Math.hypot(hit.x - brazierPos.x, hit.z - brazierPos.z) < 1.75) {
+      torch.handleBrazierFlintClick(brazier, e.clientX, e.clientY, elapsedTime);
+      return;
+    }
+
+    // 6. Mão vazia clicando no vazio: se a OUTRA mão segura uma tocha, bate a pederneira!
     // (Se ambas as mãos estiverem ocupadas, nunca entra aqui — impossível usar pederneira!)
     const otherTorch = torch.getHeldTorch(otherHand);
     if (otherTorch) {
@@ -259,8 +288,11 @@
     }
 
     const heldTorch = torch.getHeldTorch(hand);
+    const heldFrag = sceneProps.getHeldFragment(hand);
     if (heldTorch) {
       torch.releaseTorch(heldTorch, vx, vy, vz);
+    } else if (heldFrag) {
+      sceneProps.releaseFragment(heldFrag, vx, vy, vz);
     } else if (baitSystem.holding[hand]) {
       baitSystem.throwMeatFromHand(hand, vx, vy, vz);
     }
@@ -274,8 +306,12 @@
     if (toolNum === 0) {
       const hl = torch.getHeldTorch('left');
       const hr = torch.getHeldTorch('right');
+      const fl = sceneProps.getHeldFragment('left');
+      const fr = sceneProps.getHeldFragment('right');
       if (hl) torch.releaseTorch(hl, 0, 0.3, 0);
       if (hr) torch.releaseTorch(hr, 0, 0.3, 0);
+      if (fl) sceneProps.releaseFragment(fl, 0, 0.3, 0);
+      if (fr) sceneProps.releaseFragment(fr, 0, 0.3, 0);
       if (baitSystem.holding.left) baitSystem.throwMeatFromHand('left', 0, 0.3, 0);
       if (baitSystem.holding.right) baitSystem.throwMeatFromHand('right', 0, 0.3, 0);
     }
@@ -442,11 +478,11 @@
     elapsedTime += dt;
 
     const busyCount = getHandsBusyCount();
-    brazier.update(elapsedTime, params.brazierRadiusScale);
-    sceneProps.update(dt, elapsedTime);
-    torch.update(dt, elapsedTime, params, brazierPos, busyCount);
+    brazier.update(dt, elapsedTime, params.brazierRadiusScale);
+    sceneProps.update(dt, elapsedTime, params, torch.cursorPos, busyCount, brazier);
+    torch.update(dt, elapsedTime, params, brazier, busyCount);
     baitSystem.update(dt, elapsedTime, params, torch.cursorPos, busyCount);
-    swarm.update(dt, elapsedTime, params, brazier, torch, baitSystem);
+    swarm.update(dt, elapsedTime, params, brazier, torch, baitSystem, sceneProps);
     syncCanvasCursor();
 
     renderer.render(scene, camera);

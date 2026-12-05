@@ -449,6 +449,31 @@
         return true;
       },
 
+      // Todos os itens caídos no chão podem ser pegos novamente (enquanto restar pedaço de carne!)
+      hitTestGroundMeat(worldX, worldZ) {
+        let best = null;
+        let bestDist = 0.95;
+        for (let i = 0; i < baits.length; i++) {
+          const b = baits[i];
+          if (!b.active || b.falling || b.amount < 0.22) continue;
+          const d = Math.hypot(worldX - b.x, worldZ - b.z);
+          if (d < bestDist) {
+            bestDist = d;
+            best = b;
+          }
+        }
+        return best;
+      },
+
+      pickUpGroundMeat(b, hand) {
+        if (!b || !b.active || (hand !== 'left' && hand !== 'right')) return false;
+        b.active = false;
+        b.mesh.visible = false;
+        this.holding[hand] = true;
+        handMeatPos[hand].set(b.x, 0.92, b.z);
+        return true;
+      },
+
       isHoldingAny() {
         return this.holding.left || this.holding.right;
       },
