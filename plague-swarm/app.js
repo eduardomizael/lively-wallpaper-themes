@@ -3,6 +3,7 @@
 
   const urlParams = new URLSearchParams(window.location.search);
   const isPreview = urlParams.has('preview');
+  const isDemoBait = urlParams.has('demoBait');
 
   const params = {
     ratCount: 2200,
@@ -85,6 +86,18 @@
 
   // Horda de ratos instanciados com olhos brilhantes
   const swarm = window.PlagueRats.createRatSwarm(scene, brazierPos);
+
+  // Modo demonstração opcional (?demoBait) para inspeção visual da carne podre e mancha de sangue
+  if (isDemoBait) {
+    params.activeTool = 2;
+    torch.setTarget(-0.8, 1.3);
+    torch.pos.set(-0.8, 0, 1.3);
+    baitSystem.throwMeat(0.6, 1.8);
+    const st = baitSystem.allocateStain(-4.1, 0.9);
+    st.currentScale = 1.15;
+    st.mesh.scale.set(1.15, 1.15, 1);
+    st.mat.opacity = 0.94;
+  }
 
   function syncCanvasCursor() {
     if (params.interactiveMouse) {

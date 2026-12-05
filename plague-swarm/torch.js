@@ -1,79 +1,254 @@
 (function (global) {
   'use strict';
 
+  // Gera textura procedural áspera de casca de galho rústico (albedo + bump)
+  function createBarkTextures() {
+    const w = 128, h = 256;
+    const diff = document.createElement('canvas');
+    const bump = document.createElement('canvas');
+    diff.width = bump.width = w;
+    diff.height = bump.height = h;
+    const dCtx = diff.getContext('2d');
+    const bCtx = bump.getContext('2d');
+
+    let seed = 4123;
+    const rand = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+
+    dCtx.fillStyle = '#36271a';
+    dCtx.fillRect(0, 0, w, h);
+    bCtx.fillStyle = '#606060';
+    bCtx.fillRect(0, 0, w, h);
+
+    // Sulcos longitudinais profundos de casca seca e rachada
+    for (let i = 0; i < 110; i++) {
+      const x = rand() * w;
+      const y = rand() * h;
+      const len = 30 + rand() * 110;
+      const lw = 1 + rand() * 3.2;
+      const dark = rand() > 0.35;
+      dCtx.strokeStyle = dark ? `rgba(22, 14, 9, ${(0.45 + rand() * 0.45).toFixed(2)})` : `rgba(88, 66, 46, ${(0.25 + rand() * 0.35).toFixed(2)})`;
+      dCtx.lineWidth = lw;
+      dCtx.beginPath();
+      dCtx.moveTo(x, y);
+      dCtx.bezierCurveTo(x + (rand() - 0.5) * 9, y + len * 0.35, x + (rand() - 0.5) * 9, y + len * 0.7, x + (rand() - 0.5) * 6, y + len);
+      dCtx.stroke();
+
+      bCtx.strokeStyle = dark ? 'rgba(20, 20, 20, 0.75)' : 'rgba(215, 215, 215, 0.65)';
+      bCtx.lineWidth = lw;
+      bCtx.beginPath();
+      bCtx.moveTo(x, y);
+      bCtx.lineTo(x + (rand() - 0.5) * 5, y + len);
+      bCtx.stroke();
+    }
+
+    // Nós e manchas de fuligem perto do topo do galho
+    const charGrad = dCtx.createLinearGradient(0, 0, 0, h * 0.35);
+    charGrad.addColorStop(0, 'rgba(12, 9, 8, 0.88)');
+    charGrad.addColorStop(1, 'rgba(12, 9, 8, 0.0)');
+    dCtx.fillStyle = charGrad;
+    dCtx.fillRect(0, 0, w, h * 0.35);
+
+    const map = new THREE.CanvasTexture(diff);
+    const bumpMap = new THREE.CanvasTexture(bump);
+    map.wrapS = map.wrapT = bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
+    if (THREE.SRGBColorSpace) map.colorSpace = THREE.SRGBColorSpace;
+    return { map, bumpMap };
+  }
+
+  // Gera textura procedural de trapo/aniagem grosseira rasgada e chamuscada
+  function createCharredClothTextures() {
+    const size = 128;
+    const diff = document.createElement('canvas');
+    const bump = document.createElement('canvas');
+    diff.width = bump.width = size;
+    diff.height = bump.height = size;
+    const dCtx = diff.getContext('2d');
+    const bCtx = bump.getContext('2d');
+
+    let seed = 8891;
+    const rand = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+
+    dCtx.fillStyle = '#473e34';
+    dCtx.fillRect(0, 0, size, size);
+    bCtx.fillStyle = '#787878';
+    bCtx.fillRect(0, 0, size, size);
+
+    // Trama grosseira de tecido de saco/trapo + dobras diagonais
+    for (let y = 0; y < size; y += 3) {
+      dCtx.fillStyle = `rgba(30, 24, 19, ${(0.18 + rand() * 0.25).toFixed(2)})`;
+      dCtx.fillRect(0, y, size, 1.5);
+      bCtx.fillStyle = 'rgba(40, 40, 40, 0.5)';
+      bCtx.fillRect(0, y, size, 1.2);
+    }
+    for (let x = 0; x < size; x += 4) {
+      dCtx.fillStyle = `rgba(96, 84, 68, ${(0.12 + rand() * 0.22).toFixed(2)})`;
+      dCtx.fillRect(x, 0, 1.5, size);
+    }
+    // Dobras diagonais e manchas de piche/óleo/fuligem
+    for (let i = 0; i < 34; i++) {
+      const y = rand() * size;
+      dCtx.strokeStyle = `rgba(18, 13, 10, ${(0.35 + rand() * 0.45).toFixed(2)})`;
+      dCtx.lineWidth = 2 + rand() * 5;
+      dCtx.beginPath();
+      dCtx.moveTo(0, y);
+      dCtx.lineTo(size, y + (rand() - 0.5) * 32);
+      dCtx.stroke();
+
+      bCtx.strokeStyle = 'rgba(20, 20, 20, 0.7)';
+      bCtx.lineWidth = 2 + rand() * 4;
+      bCtx.beginPath();
+      bCtx.moveTo(0, y);
+      bCtx.lineTo(size, y + (rand() - 0.5) * 32);
+      bCtx.stroke();
+    }
+    // Topo fortemente carbonizado/chamuscado
+    const g = dCtx.createLinearGradient(0, 0, 0, size * 0.55);
+    g.addColorStop(0, 'rgba(10, 8, 7, 0.92)');
+    g.addColorStop(0.6, 'rgba(28, 20, 14, 0.45)');
+    g.addColorStop(1, 'rgba(28, 20, 14, 0.0)');
+    dCtx.fillStyle = g;
+    dCtx.fillRect(0, 0, size, size * 0.55);
+
+    const map = new THREE.CanvasTexture(diff);
+    const bumpMap = new THREE.CanvasTexture(bump);
+    map.wrapS = map.wrapT = bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
+    if (THREE.SRGBColorSpace) map.colorSpace = THREE.SRGBColorSpace;
+    return { map, bumpMap };
+  }
+
+  // Deforma vértices de uma geometria com irregularidade orgânica rústica (quebra perfeição geométrica!)
+  function roughenGeometry(geom, ampX, ampY, ampZ, bendFn) {
+    const pos = geom.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      let x = pos.getX(i);
+      let y = pos.getY(i);
+      let z = pos.getZ(i);
+      const h = Math.sin(x * 19.3 + y * 13.7 + z * 23.1) * 0.5 + Math.cos(y * 29.1 - x * 17.5 + z * 11.3) * 0.5;
+      x += h * ampX;
+      y += Math.sin(x * 21.0 + z * 19.0) * ampY;
+      z += Math.cos(y * 17.0 + x * 27.0) * ampZ;
+      if (bendFn) {
+        const b = bendFn(x, y, z);
+        x = b[0]; y = b[1]; z = b[2];
+      }
+      pos.setXYZ(i, x, y, z);
+    }
+    pos.needsUpdate = true;
+    geom.computeVertexNormals();
+    return geom;
+  }
+
   function createTorchSystem(scene, glowTex) {
     const group = new THREE.Group();
     scene.add(group);
 
-    // Modelo 3D da tocha improvisada (pedaço de pau rústico + pano enrolado e amarrado com corda na ponta)
+    // Modelo 3D da tocha improvisada RÚSTICA (galho torto/lascado + trapo rasgado chamuscado + barbante irregular)
     const torchProp = new THREE.Group();
-    // Inclinação ~66° lateral-diagonal para baixo-direita: cabo 100% acima do chão e perfeitamente legível!
     torchProp.position.set(0, 0.76, 0);
-    torchProp.scale.set(1.35, 1.25, 1.35);
+    torchProp.scale.set(1.36, 1.26, 1.36);
     torchProp.rotation.set(0.45, 0.25, 1.08);
     group.add(torchProp);
 
+    const barkTex = createBarkTextures();
+    const clothTex = createCharredClothTextures();
+
     const woodMat = new THREE.MeshStandardMaterial({
-      color: 0x7b5c42,
-      roughness: 0.86,
-      metalness: 0.0,
-      emissive: new THREE.Color(0x2e1b0d),
-      emissiveIntensity: 0.42,
-    });
-    const clothMat = new THREE.MeshStandardMaterial({
-      color: 0x4e463d,
+      color: 0xa88a68,
+      map: barkTex.map,
+      bumpMap: barkTex.bumpMap,
+      bumpScale: 0.055,
       roughness: 0.94,
       metalness: 0.0,
-      emissive: new THREE.Color(0xff4a0c),
+      emissive: new THREE.Color(0x2a1b0e),
+      emissiveIntensity: 0.25,
+    });
+    // Trapo velho de estopa encardida + carbonizado de preto no topo (ZERO vermelho emissivo artificial!)
+    const clothMat = new THREE.MeshStandardMaterial({
+      color: 0x9b8e7a,
+      map: clothTex.map,
+      bumpMap: clothTex.bumpMap,
+      bumpScale: 0.065,
+      roughness: 0.96,
+      metalness: 0.0,
+      emissive: new THREE.Color(0x281206),
       emissiveIntensity: 0.0,
     });
     const ropeMat = new THREE.MeshStandardMaterial({
-      color: 0xd8be92,
-      roughness: 0.84,
+      color: 0x6c5b43,
+      roughness: 0.95,
       metalness: 0.0,
-      emissive: new THREE.Color(0x4a361c),
-      emissiveIntensity: 0.45,
     });
 
-    // Cabo de madeira rústico (comprimento 1.28, 100% acima do piso com a inclinação de 66°)
-    const stickGeom = new THREE.CylinderGeometry(0.068, 0.048, 1.28, 8);
+    // Galho torto, mais grosso e rachado (silhueta orgânica de pau quebrado)
+    const stickGeom = roughenGeometry(
+      new THREE.CylinderGeometry(0.084, 0.056, 1.38, 9, 12),
+      0.018, 0.010, 0.018,
+      (x, y, z) => {
+        const t = (y + 0.69) / 1.38;
+        const bendX = Math.sin(t * Math.PI * 1.45) * 0.095;
+        const bendZ = Math.cos(t * Math.PI * 1.15) * 0.048;
+        const splinter = y < -0.58 ? (x > 0 ? -0.075 : 0.05) : 0;
+        return [x + bendX, y + splinter, z + bendZ];
+      }
+    );
     const stickMesh = new THREE.Mesh(stickGeom, woodMat);
-    stickMesh.position.y = -0.68;
+    stickMesh.position.y = -0.70;
     torchProp.add(stickMesh);
 
-    // Pequeno nó de galho no cabo
-    const knotMesh = new THREE.Mesh(new THREE.DodecahedronGeometry(0.062, 0), woodMat);
-    knotMesh.position.set(0.05, -0.58, 0.02);
-    knotMesh.scale.set(0.9, 1.35, 0.85);
-    torchProp.add(knotMesh);
+    // Dois nós/toco de galho quebrado bem visíveis ao longo do pau
+    const knot1 = new THREE.Mesh(roughenGeometry(new THREE.DodecahedronGeometry(0.072, 0), 0.016, 0.016, 0.016), woodMat);
+    knot1.position.set(0.085, -0.50, 0.025);
+    knot1.scale.set(0.9, 1.4, 0.85);
+    torchProp.add(knot1);
 
-    // Cabeça de pano/trapo enrolado na ponta
-    const wrapBase = new THREE.Mesh(new THREE.CylinderGeometry(0.155, 0.095, 0.44, 8), clothMat);
-    wrapBase.position.y = 0.04;
+    const knot2 = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.042, 0.19, 6), woodMat);
+    knot2.position.set(-0.072, -0.92, -0.02);
+    knot2.rotation.set(0.22, 0.3, 1.02);
+    torchProp.add(knot2);
+
+    // Cabeça irregular de trapo velho amassado/enrolado (quebra total da forma de cone!)
+    const wrapBaseGeom = roughenGeometry(new THREE.DodecahedronGeometry(0.175, 2), 0.042, 0.032, 0.042);
+    const wrapBase = new THREE.Mesh(wrapBaseGeom, clothMat);
+    wrapBase.scale.set(1.05, 1.45, 0.92);
+    wrapBase.position.set(0.01, 0.05, 0.0);
     torchProp.add(wrapBase);
 
-    const wrapTop = new THREE.Mesh(new THREE.DodecahedronGeometry(0.15, 1), clothMat);
-    wrapTop.scale.set(0.98, 0.80, 0.96);
-    wrapTop.position.y = 0.24;
+    const wrapTopGeom = roughenGeometry(new THREE.DodecahedronGeometry(0.145, 1), 0.038, 0.030, 0.038);
+    const wrapTop = new THREE.Mesh(wrapTopGeom, clothMat);
+    wrapTop.scale.set(0.96, 0.88, 1.08);
+    wrapTop.position.set(-0.02, 0.24, 0.015);
     torchProp.add(wrapTop);
 
-    // Faixas irregulares de pano enrolado + ponta solta do trapo
+    // Dobras assimétricas de trapo + 3 tiras rasgadas soltas penduradas
     for (let w = 0; w < 3; w++) {
-      const band = new THREE.Mesh(new THREE.TorusGeometry(0.118 + w * 0.014, 0.028, 6, 10), clothMat);
-      band.position.y = -0.06 + w * 0.12;
-      band.rotation.set(Math.PI / 2 + (w - 1) * 0.14, 0, w * 0.4);
+      const bandGeom = roughenGeometry(new THREE.TorusGeometry(0.125 + w * 0.015, 0.034, 6, 10), 0.022, 0.016, 0.022);
+      const band = new THREE.Mesh(bandGeom, clothMat);
+      band.position.set((w - 1) * 0.018, -0.08 + w * 0.12, (w % 2 === 0 ? 0.015 : -0.015));
+      band.rotation.set(Math.PI / 2 + (w - 1) * 0.30, w * 0.24, w * 0.65);
       torchProp.add(band);
     }
-    const tailRag = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.22, 0.03), clothMat);
-    tailRag.position.set(0.105, -0.16, 0.04);
-    tailRag.rotation.set(0.15, 0.4, 0.35);
-    torchProp.add(tailRag);
 
-    // Corda amarrada ao redor do pano (bem legível abaixo da chama)
+    const rag1 = new THREE.Mesh(roughenGeometry(new THREE.BoxGeometry(0.11, 0.34, 0.026, 2, 4, 1), 0.018, 0.012, 0.018), clothMat);
+    rag1.position.set(0.13, -0.22, 0.055);
+    rag1.rotation.set(0.26, 0.5, 0.48);
+    torchProp.add(rag1);
+
+    const rag2 = new THREE.Mesh(roughenGeometry(new THREE.BoxGeometry(0.088, 0.28, 0.024, 2, 3, 1), 0.016, 0.012, 0.016), clothMat);
+    rag2.position.set(-0.115, -0.22, -0.045);
+    rag2.rotation.set(-0.32, -0.4, -0.44);
+    torchProp.add(rag2);
+
+    const rag3 = new THREE.Mesh(roughenGeometry(new THREE.BoxGeometry(0.075, 0.24, 0.022, 2, 3, 1), 0.015, 0.01, 0.015), clothMat);
+    rag3.position.set(0.02, -0.25, -0.11);
+    rag3.rotation.set(-0.48, 0.2, 0.18);
+    torchProp.add(rag3);
+
+    // Amarrações grosseiras e tortas de corda escura suja
     for (let r = 0; r < 3; r++) {
-      const rope = new THREE.Mesh(new THREE.TorusGeometry(0.106 + r * 0.018, 0.018, 6, 12), ropeMat);
-      rope.position.y = -0.12 + r * 0.13;
-      rope.rotation.set(Math.PI / 2 + (r === 1 ? -0.16 : 0.12), 0, r * 0.6);
+      const ropeGeom = roughenGeometry(new THREE.TorusGeometry(0.115 + r * 0.018, 0.015, 5, 11), 0.011, 0.009, 0.011);
+      const rope = new THREE.Mesh(ropeGeom, ropeMat);
+      rope.position.y = -0.14 + r * 0.135;
+      rope.rotation.set(Math.PI / 2 + (r === 1 ? -0.32 : 0.26), (r - 1) * 0.20, r * 0.75);
       torchProp.add(rope);
     }
 
@@ -405,7 +580,7 @@
         const vzMove = (this.pos.z - this.prevPos.z) / Math.max(0.001, dt);
         torchProp.rotation.z = 1.08 + Math.max(-0.22, Math.min(0.22, -vxMove * 0.015));
         torchProp.rotation.x = 0.45 + Math.max(-0.20, Math.min(0.20, vzMove * 0.015));
-        clothMat.emissiveIntensity = 0.05 + visualStrength * 0.22 + this.flintFlash * 0.65;
+        clothMat.emissiveIntensity = 0.02 + visualStrength * 0.12 + this.flintFlash * 0.35;
 
         const flameScale = 0.25 + visualStrength * 0.85;
         flameGroup.visible = visualStrength > 0.01;
