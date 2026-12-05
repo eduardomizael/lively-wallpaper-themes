@@ -146,320 +146,132 @@
     return nx0 + (nx1 - nx0) * sy;
   }
 
-  // Gera texturas PBR realistas 1024x1024 de alvenaria medieval seca e desigual:
-  // blocos de tamanhos variados, quebrados, rachados, manchados e contrastes reais de cor e rugosidade
-  function createStoneTextures() {
-    const size = 1024;
-    const heightMap = new Float32Array(size * size);
+  // Distância celular Worley/Voronoi tileable para micro-clivagem angular de rocha (elimina aspecto de barro)
+  function createVoronoiRockField(cells, seed) {
+    const ptsX = new Float32Array(cells * cells);
+    const ptsY = new Float32Array(cells * cells);
+    const rand = mulberry32(seed);
+    for (let i = 0; i < cells * cells; i++) {
+      ptsX[i] = rand();
+      ptsY[i] = rand();
+    }
+    return { cells, ptsX, ptsY };
+  }
 
+  const _voronoiOut = { d1: 0, edge: 0, id: 0 };
+
+  function sampleVoronoiEdge(vf, u, v, out) {
+    const n = vf.cells;
+    const x = (((u % 1) + 1) % 1) * n;
+    const y = (((v % 1) + 1) % 1) * n;
+    const ix = Math.floor(x);
+    const iy = Math.floor(y);
+    let d1Sq = 81.0;
+    let d2Sq = 81.0;
+    let bestId = 0;
+
+    for (let dy = -1; dy <= 1; dy++) {
+      const cy = ((iy + dy) % n + n) % n;
+      const rowOff = cy * n;
+      for (let dx = -1; dx <= 1; dx++) {
+        const cx = ((ix + dx) % n + n) % n;
+        const idx = rowOff + cx;
+        const px = (ix + dx) + vf.ptsX[idx];
+        const py = (iy + dy) + vf.ptsY[idx];
+        const ddx = x - px;
+        const ddy = y - py;
+        const distSq = ddx * ddx + ddy * ddy;
+        if (distSq < d1Sq) {
+          d2Sq = d1Sq;
+          d1Sq = distSq;
+          bestId = idx;
+        } else if (distSq < d2Sq) {
+          d2Sq = distSq;
+        }
+      }
+    }
+    const d1 = Math.sqrt(d1Sq);
+    const d2 = Math.sqrt(d2Sq);
+    const res = out || _voronoiOut;
+    res.d1 = d1;
+    res.edge = d2 - d1;
+    res.id = bestId;
+    return res;
+  }
+
+  // Gera textura PURAMENTE MINERAL de rocha seca cortada (clivagem Voronoi + poros finos, zero aspecto de barro)
+  function createDryRockTextures() {
+    const size = 512;
+    const heightMap = new Float32Array(size * size);
     const diffCanvas = document.createElement('canvas');
     const roughCanvas = document.createElement('canvas');
     diffCanvas.width = roughCanvas.width = size;
     diffCanvas.height = roughCanvas.height = size;
-
     const dCtx = diffCanvas.getContext('2d');
     const rCtx = roughCanvas.getContext('2d');
     const dImg = dCtx.createImageData(size, size);
     const rImg = rCtx.createImageData(size, size);
-    const dData = dImg.data;
-    const rData = rImg.data;
 
-    // Campos de ruído multi-escala pré-computados (tileable, sem emendas)
-    const nfWarpX  = createNoiseField(16, 11);
-    const nfWarpY  = createNoiseField(16, 29);
-    const nfMacro  = createNoiseField(12, 73);
-    const nfStain  = createNoiseField(24, 107);
-    const nfGrain1 = createNoiseField(48, 131);
-    const nfGrain2 = createNoiseField(128, 211);
-    const nfMicro  = createNoiseField(256, 307);
+    const vorMacro = createVoronoiRockField(10, 4111);
+    const vorMicro = createVoronoiRockField(28, 7219);
+    const nfGrit1  = createNoiseField(64, 1901);
+    const nfGrit2  = createNoiseField(192, 3313);
+    const nfPores  = createNoiseField(256, 5507);
 
-    const rand = mulberry32(88421);
+    // Alturas planas por faceta de rocha (clivagem mineral real)
+    const facetH = new Float32Array(100);
+    const fRand = mulberry32(9917);
+    for (let i = 0; i < 100; i++) facetH[i] = fRand();
 
-    // 5 famílias reais de pedra medieval (calcário claro, arenito ocre, ardósia fria, marrom gasto, rocha escura)
-    const STONE_PALETTES = [
-      [112, 108, 100], // calcário cinza-claro
-      [104,  90,  72], // arenito bege/ocre
-      [ 66,  70,  76], // ardósia azulada escura
-      [ 86,  76,  67], // pedra marrom-acinzentada
-      [ 54,  52,  51], // pedra escura desgastada
-    ];
-
-    // 10 fileiras com alturas DESIGUAIS somando exatamente 1.0 (tileable em V)
-    const numRows = 10;
-    const rawRowH = [];
-    let sumH = 0;
-    for (let r = 0; r < numRows; r++) {
-      const h = 0.72 + rand() * 0.62;
-      rawRowH.push(h);
-      sumH += h;
-    }
-    const rowBounds = [0];
-    let accH = 0;
-    for (let r = 0; r < numRows; r++) {
-      accH += rawRowH[r] / sumH;
-      rowBounds.push(r === numRows - 1 ? 1.0 : accH);
-    }
-
-    // Dentro de cada fileira, 5 a 8 blocos com larguras DESIGUAIS + deslocamento irregular
-    const rowsData = [];
-    for (let r = 0; r < numRows; r++) {
-      const numCols = 5 + Math.floor(rand() * 4); // 5..8 blocos por linha
-      const rawW = [];
-      let sumW = 0;
-      for (let c = 0; c < numCols; c++) {
-        const w = 0.55 + rand() * 1.15;
-        rawW.push(w);
-        sumW += w;
-      }
-      const colBounds = [0];
-      let accW = 0;
-      for (let c = 0; c < numCols; c++) {
-        accW += rawW[c] / sumW;
-        colBounds.push(c === numCols - 1 ? 1.0 : accW);
-      }
-
-      const blocks = [];
-      for (let c = 0; c < numCols; c++) {
-        const pal = STONE_PALETTES[Math.floor(rand() * STONE_PALETTES.length)];
-        const shade = 0.78 + rand() * 0.44;
-
-        // Contraste real entre blocos mais lisos/gastos por passos vs blocos bem rugosos/porosos
-        const finishRoll = rand();
-        let roughBase, grainAmp;
-        if (finishRoll < 0.28) {
-          // Bloco mais liso/desgastado (acetinado seco, NÃO molhado)
-          roughBase = 0.50 + rand() * 0.14;
-          grainAmp = 0.45;
-        } else if (finishRoll < 0.68) {
-          // Bloco médio mineral
-          roughBase = 0.72 + rand() * 0.13;
-          grainAmp = 0.90;
-        } else {
-          // Bloco bem rugoso, áspero e poroso
-          roughBase = 0.87 + rand() * 0.11;
-          grainAmp = 1.45;
-        }
-
-        blocks.push({
-          baseH: 0.66 + (rand() - 0.5) * 0.16,
-          tiltX: (rand() - 0.5) * 0.055,
-          tiltY: (rand() - 0.5) * 0.055,
-          r: pal[0] * shade,
-          g: pal[1] * shade,
-          b: pal[2] * shade,
-          roughBase,
-          grainAmp,
-          // Rachaduras e quebras reais
-          hasCrack: rand() < 0.52,
-          crackAngle: (rand() - 0.5) * 2.2,
-          crackOffset: (rand() - 0.5) * 0.36,
-          isSplitBroken: rand() < 0.22, // bloco partido ao meio com degrau de altura
-          splitStep: (rand() - 0.5) * 0.09,
-          // Canto quebrado/faltando (0..3 qual canto, ou -1 nenhum)
-          chippedCorner: rand() < 0.26 ? Math.floor(rand() * 4) : -1,
-          chipSize: 0.16 + rand() * 0.16,
-          // Manchas de sujeira/fuligem/musgo seco
-          stainStrength: rand() < 0.55 ? 0.15 + rand() * 0.35 : 0.0,
-          mossy: rand() < 0.25 ? 0.35 + rand() * 0.45 : 0.0,
-        });
-      }
-
-      rowsData.push({
-        y0: rowBounds[r],
-        y1: rowBounds[r + 1],
-        shift: rand(),
-        colBounds,
-        blocks,
-      });
-    }
-
-    // Lookup rápido de linha por coordenada v
-    const rowLUT = new Uint8Array(size);
-    for (let i = 0; i < size; i++) {
-      const v = i / size;
-      let r = numRows - 1;
-      for (let k = 0; k < numRows; k++) {
-        if (v < rowBounds[k + 1]) {
-          r = k;
-          break;
-        }
-      }
-      rowLUT[i] = r;
-    }
+    const vmOut = { d1: 0, edge: 0, id: 0 };
+    const vsOut = { d1: 0, edge: 0, id: 0 };
 
     for (let py = 0; py < size; py++) {
       const v = py / size;
       for (let px = 0; px < size; px++) {
         const u = px / size;
 
-        // Perturbação sutil e seca nas juntas (quebra linhas mecânicas sem arredondar como barro)
-        const wx = (sampleField(nfWarpX, 16, u, v) - 0.5) * 0.0085 +
-                   (sampleField(nfGrain1, 48, u, v) - 0.5) * 0.0038;
-        const wy = (sampleField(nfWarpY, 16, u, v) - 0.5) * 0.0085 +
-                   (sampleField(nfGrain1, 48, u + 0.37, v + 0.19) - 0.5) * 0.0038;
+        const vm = sampleVoronoiEdge(vorMacro, u, v, vmOut);
+        const vs = sampleVoronoiEdge(vorMicro, u, v, vsOut);
+        const g1 = sampleField(nfGrit1, 64, u, v);
+        const g2 = sampleField(nfGrit2, 192, u, v);
+        const p  = sampleField(nfPores, 256, u, v);
 
-        const wu = ((u + wx) % 1 + 1) % 1;
-        const wv = ((v + wy) % 1 + 1) % 1;
+        // Facetas planas minerais + linhas secas de clivagem + micro-porosidade
+        const planeH = facetH[vm.id % 100] * 0.28;
+        const microFacet = smoothstep(0.0, 0.14, vs.edge) * 0.18;
+        const pores = p < 0.16 ? -(0.16 - p) * 1.45 : 0.0;
+        const grit = (g1 - 0.5) * 0.16 + (g2 - 0.5) * 0.14;
 
-        const rowIdx = rowLUT[(wv * size) | 0];
-        const row = rowsData[rowIdx];
-        const rowH = row.y1 - row.y0;
-        const localY = (wv - row.y0) / rowH;
-
-        const su = ((wu + row.shift) % 1 + 1) % 1;
-        const cBounds = row.colBounds;
-        let colIdx = row.blocks.length - 1;
-        for (let c = 0; c < row.blocks.length; c++) {
-          if (su < cBounds[c + 1]) {
-            colIdx = c;
-            break;
-          }
-        }
-        const colW = cBounds[colIdx + 1] - cBounds[colIdx];
-        const localX = (su - cBounds[colIdx]) / colW;
-        const block = row.blocks[colIdx];
-
-        // Ruídos minerais secos (macro desgaste + grão de pedra + porosidade crocante)
-        const macro  = sampleField(nfMacro, 12, u, v);
-        const stainN = sampleField(nfStain, 24, u, v);
-        const g1     = sampleField(nfGrain1, 48, u, v);
-        const g2     = sampleField(nfGrain2, 128, u, v);
-        const micro  = sampleField(nfMicro, 256, u, v);
-
-        // Distância real até a junta em espaço de tile (para juntas de espessura uniforme!)
-        const distX = Math.min(localX, 1.0 - localX) * colW;
-        const distY = Math.min(localY, 1.0 - localY) * rowH;
-        const edgeDist = Math.min(distX, distY);
-
-        // Junta nítida e bevel CURTO/LASCADO (elimina o visual de "almofada/barro")
-        const chipJitter = (g2 - 0.5) * 0.0045;
-        let stoneMask = smoothstep(0.0028, 0.0068, edgeDist + chipJitter);
-        const bevelMask = smoothstep(0.0055, 0.0155, edgeDist + chipJitter * 0.8);
-
-        // Canto quebrado/faltando expondo argamassa e cascalho
-        let brokenHole = 0.0;
-        if (block.chippedCorner >= 0) {
-          const cx = (block.chippedCorner === 0 || block.chippedCorner === 2) ? localX : (1.0 - localX);
-          const cy = (block.chippedCorner < 2) ? localY : (1.0 - localY);
-          const cornerMetric = cx * 0.85 + cy * 0.85 + (g1 - 0.5) * 0.14 + (g2 - 0.5) * 0.06;
-          if (cornerMetric < block.chipSize) {
-            brokenHole = 1.0 - smoothstep(block.chipSize - 0.045, block.chipSize, cornerMetric);
-            stoneMask *= (1.0 - brokenHole);
-          }
-        }
-
-        // Rachaduras e fraturas que partem o bloco
-        let crackMask = 0.0;
-        let splitSide = 0.0;
-        if (block.hasCrack || block.isSplitBroken) {
-          const lx = localX - 0.5;
-          const ly = localY - 0.5;
-          const signedLine =
-            lx * Math.cos(block.crackAngle) +
-            ly * Math.sin(block.crackAngle) +
-            block.crackOffset +
-            (g1 - 0.5) * 0.22 +
-            (g2 - 0.5) * 0.08;
-          const crackDist = Math.abs(signedLine);
-          const crackW = block.isSplitBroken ? 0.028 : 0.016;
-          crackMask = (1.0 - smoothstep(crackW * 0.35, crackW, crackDist)) * stoneMask;
-          if (block.isSplitBroken) {
-            splitSide = signedLine > 0 ? block.splitStep : -block.splitStep;
-          }
-        }
-
-        // Topo plano/mineral da rocha + micro-porosidade seca (nada de ondas moles!)
-        const rockGrain =
-          ((g1 - 0.5) * 0.042 + (g2 - 0.5) * 0.032 + (micro - 0.5) * 0.024) * block.grainAmp;
-        const flatTopH =
-          block.baseH +
-          splitSide +
-          (localX - 0.5) * block.tiltX +
-          (localY - 0.5) * block.tiltY +
-          rockGrain;
-
-        // Argamassa/cascalho fundo nas juntas e cantos quebrados
-        const mortarH = 0.16 + g2 * 0.08 + micro * 0.06;
-        let h = mortarH + (flatTopH - mortarH) * (0.35 * stoneMask + 0.65 * bevelMask * stoneMask);
-        h -= crackMask * (block.isSplitBroken ? 0.36 : 0.24);
+        const h = 0.5 + planeH + microFacet + grit + pores;
         heightMap[py * size + px] = h;
 
-        // Oclusão Ambiental (AO) concentrada nas fendas, quebras e rachaduras
-        const edgeAO = 0.36 + 0.64 * smoothstep(0.004, 0.018, edgeDist);
-        const ao = edgeAO * (1.0 - crackMask * 0.78) * (1.0 - brokenHole * 0.48);
-
-        // Coloração mineral rica e variada por bloco + veios + manchas secas
-        const mineralVar = 0.86 + macro * 0.18 + (g1 - 0.5) * 0.14 + (micro - 0.5) * 0.12;
-        let rCol = block.r * mineralVar;
-        let gCol = block.g * mineralVar;
-        let bCol = block.b * mineralVar;
-
-        // Manchas irregulares de sujeira/fuligem mineral em parte dos blocos
-        if (block.stainStrength > 0.01) {
-          const spot = smoothstep(0.42, 0.78, stainN * 0.75 + g1 * 0.25) * block.stainStrength;
-          rCol *= (1.0 - spot * 0.55);
-          gCol *= (1.0 - spot * 0.58);
-          bCol *= (1.0 - spot * 0.60);
-        }
-
-        // Leve musgo seco/líquen terroso perto das juntas em alguns blocos
-        if (block.mossy > 0.01) {
-          const edgeProximity = 1.0 - smoothstep(0.006, 0.032, edgeDist);
-          const moss = edgeProximity * smoothstep(0.40, 0.74, stainN) * block.mossy;
-          rCol = rCol * (1.0 - moss) + 46 * moss;
-          gCol = gCol * (1.0 - moss) + 52 * moss;
-          bCol = bCol * (1.0 - moss) + 34 * moss;
-        }
-
-        // Argamassa escura e granulada com pequenos grãos de areia/cascalho
-        const gravel = 18 + g2 * 16 + micro * 12;
-        const mortarR = gravel * 1.08;
-        const mortarG = gravel * 1.00;
-        const mortarB = gravel * 0.88;
-
-        rCol = mortarR + (rCol - mortarR) * stoneMask;
-        gCol = mortarG + (gCol - mortarG) * stoneMask;
-        bCol = mortarB + (bCol - mortarB) * stoneMask;
-
-        // Escurecimento mineral dentro das rachaduras
-        rCol *= ao;
-        gCol *= ao;
-        bCol *= ao;
-
-        // Rugosidade SECA e variada por bloco (blocos lisos ~0.52 vs blocos ásperos ~0.95; juntas ~0.97)
-        let rough = block.roughBase + (g2 - 0.5) * 0.14 + (micro - 0.5) * 0.08;
-        // Rachaduras e bordas lascadas são sempre bem foscas/ásperas
-        rough = Math.max(rough, 0.88 * crackMask);
-        rough = 0.97 + (rough - 0.97) * stoneMask;
-        rough = Math.max(0.46, Math.min(0.99, rough));
-
+        // Albedo neutro de alta frequência (multiplicado pela cor de vértice de cada pedra!)
+        const lum = 202 + (planeH - 0.14) * 52 + (g1 - 0.5) * 28 + (g2 - 0.5) * 24 + pores * 95;
         const idx = (py * size + px) * 4;
-        dData[idx]     = clampByte(rCol);
-        dData[idx + 1] = clampByte(gCol);
-        dData[idx + 2] = clampByte(bCol);
-        dData[idx + 3] = 255;
+        dImg.data[idx]     = clampByte(lum);
+        dImg.data[idx + 1] = clampByte(lum * 0.99);
+        dImg.data[idx + 2] = clampByte(lum * 0.98);
+        dImg.data[idx + 3] = 255;
 
-        const rByte = clampByte(rough * 255);
-        rData[idx] = rData[idx + 1] = rData[idx + 2] = rByte;
-        rData[idx + 3] = 255;
+        // Rugosidade mineral seca (0.62..0.97, mais áspera nos poros e arestas de clivagem)
+        let rough = 0.76 + (1.0 - smoothstep(0.0, 0.16, vm.edge)) * 0.12 + (g2 - 0.5) * 0.14 - pores * 0.25;
+        rough = Math.max(0.58, Math.min(0.98, rough));
+        const rb = clampByte(rough * 255);
+        rImg.data[idx] = rImg.data[idx + 1] = rImg.data[idx + 2] = rb;
+        rImg.data[idx + 3] = 255;
       }
     }
 
     dCtx.putImageData(dImg, 0, 0);
     rCtx.putImageData(rImg, 0, 0);
-
-    // Normal map nítido mas calibrado para rocha seca (sem estourar especular como barro)
-    const normalCanvas = buildNormalCanvasFromHeight(heightMap, size, 2.5);
+    const normalCanvas = buildNormalCanvasFromHeight(heightMap, size, 1.55);
 
     const makeTex = (canvas, isColor) => {
       const tex = new THREE.CanvasTexture(canvas);
       tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-      // Cada tile 1024x1024 cobre 13x13 unidades no mundo (zero repetição perceptível na clareira!)
-      tex.repeat.set(10, 10);
       tex.anisotropy = 8;
-      if (isColor && THREE.SRGBColorSpace) {
-        tex.colorSpace = THREE.SRGBColorSpace;
-      }
+      if (isColor && THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
       return tex;
     };
 
@@ -467,6 +279,615 @@
       map: makeTex(diffCanvas, true),
       normalMap: makeTex(normalCanvas, false),
       roughnessMap: makeTex(roughCanvas, false),
+    };
+  }
+
+  // Textura seca de terra batida / argamassa arenosa / cascalho fino para o leito entre as pedras 3D
+  function createMortarBedTextures() {
+    const size = 256;
+    const heightMap = new Float32Array(size * size);
+    const diffCanvas = document.createElement('canvas');
+    diffCanvas.width = diffCanvas.height = size;
+    const dCtx = diffCanvas.getContext('2d');
+    const dImg = dCtx.createImageData(size, size);
+
+    const nf1 = createNoiseField(32, 601);
+    const nf2 = createNoiseField(128, 709);
+    const nf3 = createNoiseField(256, 827);
+
+    for (let py = 0; py < size; py++) {
+      const v = py / size;
+      for (let px = 0; px < size; px++) {
+        const u = px / size;
+        const n1 = sampleField(nf1, 32, u, v);
+        const n2 = sampleField(nf2, 128, u, v);
+        const n3 = sampleField(nf3, 256, u, v);
+        const pebble = n3 > 0.78 ? 0.35 : 0.0;
+        heightMap[py * size + px] = n1 * 0.4 + n2 * 0.35 + pebble;
+
+        const base = 18 + n1 * 14 + n2 * 10 + pebble * 26;
+        const idx = (py * size + px) * 4;
+        dImg.data[idx]     = clampByte(base * 1.04);
+        dImg.data[idx + 1] = clampByte(base * 0.99);
+        dImg.data[idx + 2] = clampByte(base * 0.92);
+        dImg.data[idx + 3] = 255;
+      }
+    }
+    dCtx.putImageData(dImg, 0, 0);
+    const normalCanvas = buildNormalCanvasFromHeight(heightMap, size, 1.8);
+
+    const makeTex = (canvas, isColor) => {
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(42, 42);
+      if (isColor && THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    };
+
+    return {
+      map: makeTex(diffCanvas, true),
+      normalMap: makeTex(normalCanvas, false),
+    };
+  }
+
+  // Recorte de polígono 2D por semiplano (Sutherland-Hodgman): corta lajotas 3D ao longo de fraturas reais
+  function clipPolygonHalfPlane(poly, ox, oz, nx, nz, keepPositive) {
+    if (poly.length < 3) return [];
+    const out = [];
+    const sign = keepPositive ? 1 : -1;
+    const evalSide = (pt) => ((pt[0] - ox) * nx + (pt[1] - oz) * nz) * sign;
+
+    for (let i = 0; i < poly.length; i++) {
+      const a = poly[i];
+      const b = poly[(i + 1) % poly.length];
+      const da = evalSide(a);
+      const db = evalSide(b);
+      if (da >= 0) {
+        out.push(a);
+        if (db < 0) {
+          const t = da / (da - db);
+          out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+        }
+      } else if (db >= 0) {
+        const t = da / (da - db);
+        out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+      }
+    }
+    return out;
+  }
+
+  function polygonArea2D(poly) {
+    let a = 0;
+    for (let i = 0; i < poly.length; i++) {
+      const p = poly[i];
+      const q = poly[(i + 1) % poly.length];
+      a += p[0] * q[1] - q[0] * p[1];
+    }
+    return Math.abs(a) * 0.5;
+  }
+
+  function ensureCCW(poly) {
+    // Em XZ (olhando de +Y para baixo), queremos winding positivo para normal +Y:
+    // cross(B-A, C-A).y > 0 => (bx-ax)*(cz-az) - (bz-az)*(cx-ax) < 0 em XZ -> area assinada < 0
+    let signed = 0;
+    for (let i = 0; i < poly.length; i++) {
+      const p = poly[i];
+      const q = poly[(i + 1) % poly.length];
+      signed += (q[0] - p[0]) * (q[1] + p[1]);
+    }
+    // signed > 0 => horário em (x,z), que dá normal +Y em Three.js
+    if (signed < 0) poly.reverse();
+    return poly;
+  }
+
+  function createStoneFloor(scene, brazierPos, initialTone) {
+    const bx = brazierPos ? brazierPos.x : -2.6;
+    const bz = brazierPos ? brazierPos.z : -0.6;
+
+    const floorGroup = new THREE.Group();
+    scene.add(floorGroup);
+
+    // 1. Leito inferior escuro de argamassa seca, terra e cascalho (visível nos rejuntes 3D reais e longe da luz)
+    const mortarTex = createMortarBedTextures();
+    const bedMat = new THREE.MeshStandardMaterial({
+      map: mortarTex.map,
+      normalMap: mortarTex.normalMap,
+      normalScale: new THREE.Vector2(1.0, 1.0),
+      roughness: 0.97,
+      metalness: 0.0,
+    });
+    const bedMesh = new THREE.Mesh(new THREE.PlaneGeometry(130, 130), bedMat);
+    bedMesh.rotation.x = -Math.PI / 2;
+    bedMesh.position.y = 0.0;
+    bedMesh.receiveShadow = true;
+    floorGroup.add(bedMesh);
+
+    // 2. Direção de Arte Compositiva em coordenadas de mundo:
+    // - 3 linhas contínuas de fratura estrutural saindo da base do braseiro
+    // - 2 pontos localizados de recalque do solo (afundamento + quinas quebradas + lascas)
+    // - 1 trilha orgânica de passagem contornando o braseiro (pedras mais gastas)
+    const fractures = [
+      { ox: bx + 0.35, oz: bz + 0.20, dx:  0.88, dz:  0.47, len: 5.4, width: 0.024 },
+      { ox: bx - 0.30, oz: bz + 0.15, dx: -0.84, dz:  0.54, len: 4.5, width: 0.022 },
+      { ox: bx + 0.08, oz: bz - 0.35, dx:  0.18, dz: -0.98, len: 4.2, width: 0.020 },
+    ];
+
+    const subsidences = [
+      { x: bx + 4.3, z: bz + 2.5, rad: 2.35, depth: 0.044 },
+      { x: bx - 3.0, z: bz + 2.9, rad: 2.05, depth: 0.038 },
+      { x: bx + 2.6, z: bz - 3.1, rad: 1.90, depth: 0.032 },
+    ];
+
+    // Campos contínuos de manchas compostas em coordenadas de mundo (sem repetição de tile!)
+    const nfWorldStain = createNoiseField(32, 9103);
+    const nfWorldMoss  = createNoiseField(24, 5209);
+    const nfWorldTone  = createNoiseField(48, 3187);
+
+    // Buffers da malha 3D única de todas as lajotas + lascas
+    const positions = [];
+    const normals = [];
+    const uvs = [];
+    const colorsSlate = [];
+    const colorsSand = [];
+    const roughMuls = [];
+    const indices = [];
+
+    // Paletas minerais secas (0: Cinza-Calcário/Ardósia Frio, 1: Calcário/Arenito Claro Seco)
+    const SLATE_PALETTE = [
+      [0.42, 0.44, 0.46], // calcário cinza claro
+      [0.34, 0.36, 0.39], // ardósia fria média
+      [0.27, 0.29, 0.32], // ardósia escura
+      [0.38, 0.38, 0.37], // pedra cinza neutra gasta
+      [0.31, 0.30, 0.29], // pedra escura mineral
+    ];
+
+    const SAND_PALETTE = [
+      [0.54, 0.50, 0.43], // calcário claro seco
+      [0.47, 0.43, 0.37], // arenito bege gasto
+      [0.41, 0.38, 0.34], // pedra ocre-cinza
+      [0.36, 0.35, 0.33], // calcário acinzentado
+      [0.44, 0.39, 0.33], // arenito envelhecido
+    ];
+
+    const rand = mulberry32(202612);
+
+    function pushTri(ax, ay, az, bx_, by_, bz_, cx, cy, cz, nx, ny, nz, uva, uvb, uvc, cSa, cSb, cSc, cDa, cDb, cDc, rA, rB, rC) {
+      const base = positions.length / 3;
+      positions.push(ax, ay, az, bx_, by_, bz_, cx, cy, cz);
+      normals.push(nx, ny, nz, nx, ny, nz, nx, ny, nz);
+      uvs.push(uva[0], uva[1], uvb[0], uvb[1], uvc[0], uvc[1]);
+      colorsSlate.push(cSa[0], cSa[1], cSa[2], cSb[0], cSb[1], cSb[2], cSc[0], cSc[1], cSc[2]);
+      colorsSand.push(cDa[0], cDa[1], cDa[2], cDb[0], cDb[1], cDb[2], cDc[0], cDc[1], cDc[2]);
+      roughMuls.push(rA, rB, rC);
+      indices.push(base, base + 1, base + 2);
+    }
+
+    // Extruda um polígono 2D de pedra em volume 3D com topo plano-inclinado, chanfro firme e laterais até o leito
+    function addStonePolygon3D(poly, topY, tiltX, tiltZ, bevelIn, bevelDrop, uvOffX, uvOffZ, uvRot, slateRgb, sandRgb, roughMul) {
+      if (poly.length < 3) return;
+      ensureCCW(poly);
+      const rTop = roughMul || 1.0;
+      const rEdge = Math.min(1.22, rTop + 0.14);
+      const rBase = 1.25;
+
+      // Centroide do polígono
+      let cx = 0;
+      let cz = 0;
+      for (let i = 0; i < poly.length; i++) {
+        cx += poly[i][0];
+        cz += poly[i][1];
+      }
+      cx /= poly.length;
+      cz /= poly.length;
+
+      const cosR = Math.cos(uvRot);
+      const sinR = Math.sin(uvRot);
+      const toUV = (x, z) => {
+        const dx = (x - cx) * 0.42;
+        const dz = (z - cz) * 0.42;
+        return [dx * cosR - dz * sinR + uvOffX, dx * sinR + dz * cosR + uvOffZ];
+      };
+
+      const topHAt = (x, z) => Math.max(0.022, topY + (x - cx) * tiltX + (z - cz) * tiltZ);
+
+      // Anel interno (topo plano da pedra) e anel externo (borda chanfrada)
+      const inner = [];
+      const outer = [];
+      for (let i = 0; i < poly.length; i++) {
+        const px = poly[i][0];
+        const pz = poly[i][1];
+        const dx = px - cx;
+        const dz = pz - cz;
+        const dist = Math.hypot(dx, dz) || 1;
+        const shrink = Math.max(0.55, (dist - bevelIn) / dist);
+        const ix = cx + dx * shrink;
+        const iz = cz + dz * shrink;
+        const hTop = topHAt(ix, iz);
+        const hEdge = Math.max(0.014, topHAt(px, pz) - bevelDrop);
+        inner.push([ix, hTop, iz]);
+        outer.push([px, hEdge, pz]);
+      }
+
+      // Normal do topo inclinado
+      const tLen = Math.hypot(-tiltX, 1, -tiltZ);
+      const topNx = -tiltX / tLen;
+      const topNy = 1.0 / tLen;
+      const topNz = -tiltZ / tLen;
+
+      // Cores com variação de cavidade (topo mais claro, chanfro médio, base da junta bem escura = AO real!)
+      const edgeS = [slateRgb[0] * 0.78, slateRgb[1] * 0.78, slateRgb[2] * 0.78];
+      const baseS = [slateRgb[0] * 0.24, slateRgb[1] * 0.24, slateRgb[2] * 0.24];
+      const edgeD = [sandRgb[0] * 0.78, sandRgb[1] * 0.78, sandRgb[2] * 0.78];
+      const baseD = [sandRgb[0] * 0.24, sandRgb[1] * 0.24, sandRgb[2] * 0.24];
+
+      // 1. Face superior (fan a partir do centroide)
+      const cY = topHAt(cx, cz);
+      const uvC = toUV(cx, cz);
+      for (let i = 0; i < inner.length; i++) {
+        const a = inner[i];
+        const b = inner[(i + 1) % inner.length];
+        pushTri(
+          cx, cY, cz,
+          a[0], a[1], a[2],
+          b[0], b[1], b[2],
+          topNx, topNy, topNz,
+          uvC, toUV(a[0], a[2]), toUV(b[0], b[2]),
+          slateRgb, slateRgb, slateRgb,
+          sandRgb, sandRgb, sandRgb,
+          rTop, rTop, rTop
+        );
+      }
+
+      // 2. Chanfro superior firme (lascado) + parede lateral real até o leito (y = -0.01)
+      const nPts = inner.length;
+      for (let i = 0; i < nPts; i++) {
+        const next = (i + 1) % nPts;
+        const ia = inner[i];
+        const ib = inner[next];
+        const oa = outer[i];
+        const ob = outer[next];
+
+        // Normal horizontal PARA FORA da pedra: em polígono CCW visto de +Y, cross(E, +Y) = (-ez, 0, ex)
+        const ex = ob[0] - oa[0];
+        const ez = ob[2] - oa[2];
+        const eLen = Math.hypot(ex, ez) || 1;
+        const outNx = -ez / eLen;
+        const outNz = ex / eLen;
+        const bNx = outNx * 0.72;
+        const bNy = 0.69;
+        const bNz = outNz * 0.72;
+
+        const uIA = toUV(ia[0], ia[2]);
+        const uIB = toUV(ib[0], ib[2]);
+        const uOA = toUV(oa[0], oa[2]);
+        const uOB = toUV(ob[0], ob[2]);
+
+        // Quad do chanfro (2 triângulos)
+        pushTri(
+          ia[0], ia[1], ia[2],
+          oa[0], oa[1], oa[2],
+          ob[0], ob[1], ob[2],
+          bNx, bNy, bNz,
+          uIA, uOA, uOB,
+          slateRgb, edgeS, edgeS,
+          sandRgb, edgeD, edgeD,
+          rTop, rEdge, rEdge
+        );
+        pushTri(
+          ia[0], ia[1], ia[2],
+          ob[0], ob[1], ob[2],
+          ib[0], ib[1], ib[2],
+          bNx, bNy, bNz,
+          uIA, uOB, uIB,
+          slateRgb, edgeS, slateRgb,
+          sandRgb, edgeD, sandRgb,
+          rTop, rEdge, rTop
+        );
+
+        // Parede lateral vertical até o leito escuro (rejunte físico real!)
+        const floorY = -0.012;
+        pushTri(
+          oa[0], oa[1], oa[2],
+          oa[0], floorY, oa[2],
+          ob[0], floorY, ob[2],
+          outNx, 0.0, outNz,
+          uOA, uOA, uOB,
+          edgeS, baseS, baseS,
+          edgeD, baseD, baseD,
+          rEdge, rBase, rBase
+        );
+        pushTri(
+          oa[0], oa[1], oa[2],
+          ob[0], floorY, ob[2],
+          ob[0], ob[1], ob[2],
+          outNx, 0.0, outNz,
+          uOA, uOB, uOB,
+          edgeS, baseS, edgeS,
+          edgeD, baseD, edgeD,
+          rEdge, rBase, rEdge
+        );
+      }
+    }
+
+    // 3. Gera a composição única de lajotas rústicas cobrindo 16:9 e 21:9 (~1.36 x 1.00 = 2 a 3 ratos por lajota)
+    const cellW = 1.36;
+    const cellD = 1.00;
+    const minX = -38.0;
+    const maxX = 22.0;
+    const minZ = -35.0;
+    const maxZ = 17.5;
+
+    const numRows = Math.ceil((maxZ - minZ) / cellD);
+
+    for (let r = 0; r < numRows; r++) {
+      const zCenter = minZ + (r + 0.5) * cellD;
+      // Offset inicial variado por fileira (quebra alinhamento mecânico de grade mantendo fiadas rústicas)
+      let xCursor = minX - rand() * cellW * 0.9;
+
+      while (xCursor < maxX) {
+        // Largura sutilmente variada ao redor do módulo rústico (média ~1.36)
+        const blockW = cellW * (0.82 + rand() * 0.36);
+        const xCenter = xCursor + blockW * 0.5;
+        xCursor += blockW;
+
+        // Filtro diagonal conservador para o frustum isométrico 16:9 e 21:9 (evita gerar blocos muito fora da câmera)
+        const diagSum = xCenter + zCenter;
+        const diagDiff = xCenter - zCenter;
+        if (diagSum < -64.0 || diagSum > 36.0 || diagDiff < -40.0 || diagDiff > 52.0) {
+          continue;
+        }
+
+        // Variação artesanal sutil no recorte (lados levemente gastos/tortos)
+        const halfW = blockW * 0.5 - (0.028 + rand() * 0.020);
+        const halfD = cellD * 0.5 - (0.026 + rand() * 0.018);
+
+        // Constrói polígono rústico de 8 vértices (4 cantos + 4 meios de aresta levemente irregulares)
+        const skew = (rand() - 0.5) * 0.045;
+        const j = () => (rand() - 0.5) * 0.036;
+        const poly = [
+          [xCenter - halfW + skew + j(), zCenter - halfD + j()],
+          [xCenter + j() * 1.4,          zCenter - halfD + j()],
+          [xCenter + halfW + skew + j(), zCenter - halfD + j()],
+          [xCenter + halfW + j(),        zCenter + j() * 1.4],
+          [xCenter + halfW - skew + j(), zCenter + halfD + j()],
+          [xCenter + j() * 1.4,          zCenter + halfD + j()],
+          [xCenter - halfW - skew + j(), zCenter + halfD + j()],
+          [xCenter - halfW + j(),        zCenter + j() * 1.4],
+        ];
+
+        // Avalia influência das zonas da Direção de Arte sobre esta pedra
+        let sinkY = 0;
+        let subTiltX = 0;
+        let subTiltZ = 0;
+        let nearSubsidence = 0;
+
+        for (let s = 0; s < subsidences.length; s++) {
+          const sub = subsidences[s];
+          const dx = xCenter - sub.x;
+          const dz = zCenter - sub.z;
+          const d = Math.hypot(dx, dz);
+          if (d < sub.rad) {
+            const k = 1.0 - d / sub.rad;
+            const smoothK = k * k * (3 - 2 * k);
+            sinkY += sub.depth * smoothK;
+            nearSubsidence = Math.max(nearSubsidence, k);
+            if (d > 0.15) {
+              // Pedra inclina suavemente em direção ao centro do recalque!
+              const tiltMag = 0.042 * k;
+              subTiltX += (dx / d) * tiltMag;
+              subTiltZ += (dz / d) * tiltMag;
+            }
+          }
+        }
+
+        // Distância até o braseiro e até a trilha de passagem
+        const dBrazier = Math.hypot(xCenter - bx, zCenter - bz);
+        // Trilha curva que contorna o braseiro pela frente-direita
+        const pathDist = Math.abs(Math.hypot(xCenter - (bx + 0.6), zCenter - (bz + 0.4)) - 3.35);
+        const onPath = 1.0 - smoothstep(0.0, 1.35, pathDist);
+
+        // Recorte de pedaço faltando na quina: APENAS em pontos coerentes (perto de recalque ou perto do braseiro)
+        let workingPoly = poly;
+        const shouldChipCorner =
+          (nearSubsidence > 0.35 && rand() < 0.42) ||
+          (dBrazier > 1.2 && dBrazier < 3.6 && rand() < 0.16);
+
+        if (shouldChipCorner) {
+          const cornerIdx = Math.floor(rand() * 4) * 2; // 0, 2, 4 ou 6
+          const cp = workingPoly[cornerIdx];
+          // Direção do canto para o centro da pedra
+          const nx = xCenter - cp[0];
+          const nz = zCenter - cp[1];
+          const nLen = Math.hypot(nx, nz) || 1;
+          const cutDepth = 0.24 + rand() * 0.20;
+          const ox = cp[0] + (nx / nLen) * cutDepth;
+          const oz = cp[1] + (nz / nLen) * cutDepth;
+          const clipped = clipPolygonHalfPlane(workingPoly, ox, oz, nx / nLen, nz / nLen, true);
+          if (polygonArea2D(clipped) > 0.35) {
+            workingPoly = clipped;
+            // Adiciona 1 ou 2 lascas 3D reais caídas no vão quebrado!
+            const chipX = cp[0] + (nx / nLen) * (cutDepth * 0.38);
+            const chipZ = cp[1] + (nz / nLen) * (cutDepth * 0.38);
+            const chipRad = 0.09 + rand() * 0.07;
+            const chipPoly = [
+              [chipX - chipRad, chipZ - chipRad * 0.6],
+              [chipX + chipRad * 0.9, chipZ - chipRad * 0.7],
+              [chipX + chipRad * 0.7, chipZ + chipRad * 0.8],
+              [chipX - chipRad * 0.8, chipZ + chipRad * 0.5],
+            ];
+            addStonePolygon3D(
+              chipPoly, 0.034, (rand() - 0.5) * 0.06, (rand() - 0.5) * 0.06,
+              0.012, 0.008, rand(), rand(), rand() * 6.28,
+              [0.24, 0.25, 0.27], [0.34, 0.31, 0.27], 1.18
+            );
+          }
+        }
+
+        // Verifica se alguma das 3 linhas contínuas de fratura estrutural corta esta pedra
+        let pieces = [{ poly: workingPoly, yOff: 0, extraTiltX: 0, extraTiltZ: 0 }];
+        for (let f = 0; f < fractures.length; f++) {
+          const fr = fractures[f];
+          const relX = xCenter - fr.ox;
+          const relZ = zCenter - fr.oz;
+          const proj = relX * fr.dx + relZ * fr.dz;
+          if (proj < -0.5 || proj > fr.len) continue;
+          const perpX = -fr.dz;
+          const perpZ = fr.dx;
+          const perpDist = Math.abs(relX * perpX + relZ * perpZ);
+          if (perpDist > 0.72) continue;
+
+          // Pequena ondulação coerente ao longo da linha de fratura
+          const wobble = Math.sin(proj * 1.9 + f * 2.1) * 0.14;
+          const cutOx = fr.ox + fr.dx * proj + perpX * wobble;
+          const cutOz = fr.oz + fr.dz * proj + perpZ * wobble;
+
+          const nextPieces = [];
+          for (let pIdx = 0; pIdx < pieces.length; pIdx++) {
+            const pc = pieces[pIdx];
+            const halfA = clipPolygonHalfPlane(pc.poly, cutOx + perpX * fr.width, cutOz + perpZ * fr.width, perpX, perpZ, true);
+            const halfB = clipPolygonHalfPlane(pc.poly, cutOx - perpX * fr.width, cutOz - perpZ * fr.width, perpX, perpZ, false);
+            const areaA = polygonArea2D(halfA);
+            const areaB = polygonArea2D(halfB);
+            if (areaA > 0.12 && areaB > 0.12) {
+              // Pedra realmente partida em 2 metades com leve degrau de recalque!
+              nextPieces.push({
+                poly: halfA,
+                yOff: pc.yOff + 0.008,
+                extraTiltX: pc.extraTiltX + perpX * 0.018,
+                extraTiltZ: pc.extraTiltZ + perpZ * 0.018,
+              });
+              nextPieces.push({
+                poly: halfB,
+                yOff: pc.yOff - 0.012,
+                extraTiltX: pc.extraTiltX - perpX * 0.022,
+                extraTiltZ: pc.extraTiltZ - perpZ * 0.022,
+              });
+            } else {
+              nextPieces.push(pc);
+            }
+          }
+          pieces = nextPieces;
+        }
+
+        // Cor mineral individual + manchas compostas em coordenadas de mundo (fuligem, trilha, musgo/sujeira)
+        const palIdx = Math.floor(rand() * SLATE_PALETTE.length);
+        const shade = 0.80 + rand() * 0.38;
+
+        const wu = (xCenter - minX) / (maxX - minX);
+        const wv = (zCenter - minZ) / (maxZ - minZ);
+        const worldStain = sampleField(nfWorldStain, 32, wu, wv);
+        const worldMoss  = sampleField(nfWorldMoss, 24, wu, wv);
+        const worldTone  = sampleField(nfWorldTone, 48, wu, wv);
+
+        // Fuligem concentrada sob e ao redor do braseiro
+        const sootFactor = 1.0 - 0.42 * (1.0 - smoothstep(0.5, 2.9, dBrazier));
+        // Manchas irregulares de sujeira/desgaste no salão
+        const stainMul = (1.0 - smoothstep(0.54, 0.86, worldStain) * 0.32) * (0.90 + worldTone * 0.20);
+        // Pedras na trilha de passagem ficam ligeiramente mais claras/polidas
+        const pathLight = 1.0 + onPath * 0.14;
+        // Leve toque musgoso-terroso nas zonas de recalque/borda
+        const mossAmt = nearSubsidence * smoothstep(0.42, 0.78, worldMoss) * 0.36;
+
+        const buildColor = (basePal) => {
+          let rr = basePal[0] * shade * sootFactor * stainMul * pathLight;
+          let gg = basePal[1] * shade * sootFactor * stainMul * pathLight;
+          let bb = basePal[2] * shade * sootFactor * stainMul * pathLight;
+          // Mistura sutil de sujeira/musgo seco nas depressões
+          rr = rr * (1.0 - mossAmt) + 0.17 * mossAmt;
+          gg = gg * (1.0 - mossAmt) + 0.19 * mossAmt;
+          bb = bb * (1.0 - mossAmt) + 0.13 * mossAmt;
+          return [Math.min(1, rr), Math.min(1, gg), Math.min(1, bb)];
+        };
+
+        const slateRgb = buildColor(SLATE_PALETTE[palIdx]);
+        const sandRgb  = buildColor(SAND_PALETTE[palIdx]);
+
+        const baseTopY = 0.068 + (rand() - 0.5) * 0.022 - sinkY;
+        const baseTiltX = (rand() - 0.5) * 0.026 + subTiltX;
+        const baseTiltZ = (rand() - 0.5) * 0.026 + subTiltZ;
+        // Pedras na trilha têm chanfro levemente mais gasto; fora dela mais vivo/lascado
+        const bevelIn = 0.024 + onPath * 0.014;
+        const bevelDrop = 0.018 + onPath * 0.006;
+
+        const uvOffX = rand();
+        const uvOffZ = rand();
+        const uvRot = rand() * Math.PI * 2;
+
+        // Rugosidade variável por bloco: mais lisa/desgastada na trilha, mais áspera nos recalques/bordas
+        let blockRoughMul = 0.84 + rand() * 0.32;
+        if (onPath > 0.25) {
+          blockRoughMul *= (1.0 - onPath * 0.22); // trilha de passagem mais lisa/polida por passos
+        }
+        if (nearSubsidence > 0.2 || pieces.length > 1) {
+          blockRoughMul = Math.max(blockRoughMul, 1.06 + rand() * 0.14); // blocos quebrados mais ásperos
+        }
+
+        for (let pIdx = 0; pIdx < pieces.length; pIdx++) {
+          const pc = pieces[pIdx];
+          addStonePolygon3D(
+            pc.poly,
+            baseTopY + pc.yOff,
+            baseTiltX + pc.extraTiltX,
+            baseTiltZ + pc.extraTiltZ,
+            bevelIn,
+            bevelDrop,
+            uvOffX,
+            uvOffZ,
+            uvRot,
+            slateRgb,
+            sandRgb,
+            blockRoughMul
+          );
+        }
+      }
+    }
+
+    const stoneGeom = new THREE.BufferGeometry();
+    stoneGeom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    stoneGeom.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+    stoneGeom.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    stoneGeom.setAttribute('aRoughMul', new THREE.Float32BufferAttribute(roughMuls, 1));
+
+    const slateAttr = new THREE.Float32BufferAttribute(colorsSlate, 3);
+    const sandAttr  = new THREE.Float32BufferAttribute(colorsSand, 3);
+    const useSand = Number(initialTone) === 1;
+    stoneGeom.setAttribute('color', useSand ? sandAttr : slateAttr);
+    stoneGeom.setIndex(indices);
+
+    const rockTex = createDryRockTextures();
+    const stoneMat = new THREE.MeshStandardMaterial({
+      map: rockTex.map,
+      normalMap: rockTex.normalMap,
+      normalScale: new THREE.Vector2(0.75, 0.75),
+      roughnessMap: rockTex.roughnessMap,
+      roughness: 1.0,
+      metalness: 0.0,
+      vertexColors: true,
+    });
+    // Aplica variação individual de rugosidade por pedra (trilha mais lisa vs blocos ásperos/quebrados)
+    stoneMat.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute float aRoughMul;\nvarying float vRoughMul;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRoughMul = aRoughMul;');
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying float vRoughMul;')
+        .replace(
+          '#include <roughnessmap_fragment>',
+          '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor * vRoughMul, 0.48, 0.98);'
+        );
+    };
+
+    const stoneMesh = new THREE.Mesh(stoneGeom, stoneMat);
+    stoneMesh.receiveShadow = true;
+    floorGroup.add(stoneMesh);
+
+    return {
+      group: floorGroup,
+      setTone(toneIndex) {
+        const isSand = Number(toneIndex) === 1;
+        stoneGeom.setAttribute('color', isSand ? sandAttr : slateAttr);
+        stoneGeom.attributes.color.needsUpdate = true;
+      },
     };
   }
 
@@ -528,25 +949,6 @@
       normalMap: makeTex(normalCanvas, false),
       roughnessMap: makeTex(roughCanvas, false),
     };
-  }
-
-  function createStoneFloor(scene) {
-    const textures = createStoneTextures();
-    const geom = new THREE.PlaneGeometry(130, 130, 1, 1);
-    const mat = new THREE.MeshStandardMaterial({
-      map: textures.map,
-      normalMap: textures.normalMap,
-      normalScale: new THREE.Vector2(1.15, 1.15),
-      roughnessMap: textures.roughnessMap,
-      roughness: 1.0,
-      metalness: 0.0,
-    });
-    const floor = new THREE.Mesh(geom, mat);
-    floor.rotation.x = -Math.PI / 2;
-    floor.position.y = 0;
-    floor.receiveShadow = true;
-    scene.add(floor);
-    return floor;
   }
 
   // Shader de fogo realista com domain warping fBm (chama orgânica, sem aspecto geométrico)
@@ -680,7 +1082,7 @@
 
   function createBrazier(scene, position) {
     const group = new THREE.Group();
-    group.position.copy(position);
+    group.position.set(position.x, 0.068, position.z);
 
     const ironTex = createForgedIronTextures();
     const ironMat = new THREE.MeshStandardMaterial({
@@ -700,7 +1102,7 @@
     });
     const sootDisc = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 3.4), sootMat);
     sootDisc.rotation.x = -Math.PI / 2;
-    sootDisc.position.y = 0.012;
+    sootDisc.position.y = 0.034;
     group.add(sootDisc);
 
     // Base / anel inferior
@@ -875,7 +1277,7 @@
     });
     const groundGlow = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 4.4), groundGlowMat);
     groundGlow.rotation.x = -Math.PI / 2;
-    groundGlow.position.y = 0.02;
+    groundGlow.position.y = 0.040;
     group.add(groundGlow);
 
     // Partículas de brasas/faíscas subindo do braseiro

@@ -58,6 +58,15 @@
     "step": 5,
     "value": 115
   },
+  "stoneTone": {
+    "text": "Tom do Piso de Pedra",
+    "type": "dropdown",
+    "value": 0,
+    "items": [
+      "Cinza-Calcário Frio (Ardósia)",
+      "Arenito Claro Seco"
+    ]
+  },
   "relightAtBrazier": {
     "text": "Reacender tocha ao passar pelo braseiro",
     "type": "checkbox",

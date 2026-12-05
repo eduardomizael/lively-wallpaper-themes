@@ -12,6 +12,7 @@
     torchDuration: 22,
     eyeColor: 0,
     eyeBrightness: 115,
+    stoneTone: 0,
     relightAtBrazier: true,
     interactiveMouse: true,
     showGui: isPreview,
@@ -60,11 +61,12 @@
   const hemiLight = new THREE.HemisphereLight(0x222c44, 0x060405, 0.28);
   scene.add(hemiLight);
 
-  // Chão de lajotas medievais
-  window.PlagueEnv.createStoneFloor(scene);
-
   // Braseiro principal (foco fixo mantendo uma clareira permanente)
   const brazierPos = new THREE.Vector3(-2.6, 0, -0.6);
+
+  // Piso medieval 3D composto ao redor do braseiro (com dois tons selecionáveis)
+  const stoneFloor = window.PlagueEnv.createStoneFloor(scene, brazierPos, params.stoneTone);
+
   const brazier = window.PlagueEnv.createBrazier(scene, brazierPos);
 
   // Sistema da Tocha do Mouse + Pederneira (1 clique falha, 2 cliques acende)
@@ -171,6 +173,13 @@
       .name('Cor dos Olhos')
       .onChange((v) => swarm.setEyePalette(Number(v)));
     gui.add(params, 'eyeBrightness', 40, 180, 5).name('Brilho Olhos (%)');
+    gui
+      .add(params, 'stoneTone', {
+        'Cinza-Calcário Frio': 0,
+        'Arenito Claro Seco': 1,
+      })
+      .name('Tom da Pedra')
+      .onChange((v) => stoneFloor.setTone(Number(v)));
     gui.add(params, 'relightAtBrazier').name('Reacender no Braseiro');
     gui.add(params, 'interactiveMouse').name('Mouse Interativo');
     gui.add(params, 'igniteTorch').name('Acender Tocha (2x Clique)');
@@ -209,6 +218,9 @@
       swarm.setEyePalette(params.eyeColor);
     } else if (name === 'eyeBrightness') {
       params.eyeBrightness = Number(val) || 115;
+    } else if (name === 'stoneTone') {
+      params.stoneTone = Number(val) || 0;
+      stoneFloor.setTone(params.stoneTone);
     } else if (name === 'relightAtBrazier') {
       params.relightAtBrazier = Boolean(val);
     } else if (name === 'interactiveMouse') {
