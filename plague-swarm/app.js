@@ -20,13 +20,22 @@
     interactiveMouse: true,
     showGui: isPreview,
     igniteTorch: () => {
-      if (torch) torch.ignite(torch.pos.x, torch.pos.z);
+      if (torch) {
+        const t = torch.getAnyHeldTorch() || torch.torches[0];
+        if (t) torch.igniteTorch(t, true);
+      }
     },
     strikeFlint: () => {
-      if (torch) torch.strikeFlintFail(torch.pos.x, torch.pos.z);
+      if (torch) {
+        const t = torch.getAnyHeldTorch() || torch.torches[0];
+        if (t) torch.emitFlintSparks(t.tipWorldPos.x, t.tipWorldPos.y, t.tipWorldPos.z, false);
+      }
     },
     extinguishTorch: () => {
-      if (torch) torch.extinguish();
+      if (torch) {
+        const t = torch.getAnyHeldTorch();
+        if (t) torch.extinguishTorch(t, false);
+      }
     },
   };
 
@@ -79,13 +88,13 @@
 
   const brazier = window.PlagueEnv.createBrazier(scene, brazierPos);
 
-  // Sistema da Tocha Improvisada + Pederneira probabilística
-  const torch = window.PlagueTorch.createTorchSystem(scene, brazier.glowTex);
+  // Sistema de 3 Tochas Reais (duas mãos, 3 estados, vento, arremesso e pederneira)
+  const torch = window.PlagueTorch.createTorchSystem(scene, brazier.glowTex, brazierPos);
 
-  // Sistema de Isca de Carne + Manchas de Sangue
+  // Sistema de Isca de Carne (duas mãos, arremesso físico e manchas de sangue)
   const baitSystem = window.PlagueBait.createBaitSystem(scene);
 
-  // Objetos diegéticos ao lado do braseiro: Pilha de Tochas + Carne Pendurada gotejando sobre poça de sangue escuro
+  // Carne Pendurada gotejando sobre poça de sangue escuro ao lado do braseiro
   const sceneProps = window.PlagueProps.createSceneProps(scene, brazierPos, torch, baitSystem);
 
   // Horda de ratos instanciados com olhos brilhantes
@@ -93,19 +102,31 @@
 
   // Modo demonstração opcional (?demoBait) para inspeção visual da carne e sangue
   if (isDemoBait) {
-    baitSystem.pickUpMeat();
-    torch.setTarget(0.8, 1.3);
-    torch.pos.set(0.8, 0, 1.3);
     baitSystem.throwMeat(1.5, 2.2);
+  }
+
+  function hasItemInHand(hand) {
+    return Boolean(torch.getHeldTorch(hand) || baitSystem.holding[hand]);
+  }
+  function getHandsBusyCount() {
+    return (hasItemInHand('left') ? 1 : 0) + (hasItemInHand('right') ? 1 : 0);
   }
 
   let hoveringProp = false;
   function syncCanvasCursor() {
-    const holdingAny = params.interactiveMouse && (torch.holding || baitSystem.holdingMeat);
-    canvas.classList.toggle('custom-cursor', holdingAny);
-    canvas.classList.toggle('hover-interact', !holdingAny && params.interactiveMouse && hoveringProp);
+    const busyCount = getHandsBusyCount();
+    const holdingAny = params.interactiveMouse && busyCount > 0;
+    const canPickUp = params.interactiveMouse && busyCount < 2 && hoveringProp;
+    canvas.classList.toggle('custom-cursor', holdingAny && !canPickUp);
+    canvas.classList.toggle('hover-interact', canPickUp);
   }
   syncCanvasCursor();
+
+  // Bloqueia menu de contexto para o botão direito controlar a Mão Direita
+  window.addEventListener('contextmenu', (e) => {
+    if (e.target && e.target.closest && e.target.closest('.lil-gui')) return;
+    e.preventDefault();
+  });
 
   // Projeção do cursor no chão (y = 0)
   const raycaster = new THREE.Raycaster();
@@ -125,70 +146,138 @@
 
   let elapsedTime = 0;
 
+  // Estado de arraste por mão para soltar (clique parado) ou arremessar (arrastar e soltar)
+  const dragState = { left: null, right: null };
+
   window.addEventListener('pointermove', (e) => {
     if (!params.interactiveMouse) return;
     const hit = projectToGround(e.clientX, e.clientY);
-    if (hit) {
-      torch.setTarget(hit.x, hit.z);
-      hoveringProp =
-        sceneProps.hitTestTorchPile(raycaster, hit) ||
-        sceneProps.hitTestHangingMeat(raycaster, hit);
-      syncCanvasCursor();
+    if (!hit) return;
+
+    torch.setCursorTarget(hit.x, hit.z);
+
+    // Registra amostras recentes do gesto de arraste para direção e distância do lançamento
+    const hNames = ['left', 'right'];
+    for (let i = 0; i < 2; i++) {
+      const ds = dragState[hNames[i]];
+      if (ds) {
+        ds.samples.push({ x: hit.x, z: hit.z, t: elapsedTime });
+        while (ds.samples.length > 10 && elapsedTime - ds.samples[0].t > 0.16) {
+          ds.samples.shift();
+        }
+      }
     }
+
+    hoveringProp =
+      Boolean(torch.hitTestGroundTorch(hit.x, hit.z)) ||
+      sceneProps.hitTestHangingMeat(raycaster, hit);
+    syncCanvasCursor();
   });
 
   window.addEventListener('pointerdown', (e) => {
     if (!params.interactiveMouse) return;
-    if (e.button !== 0) return;
-    // Ignora cliques dentro do painel lil-gui
+    if (e.button !== 0 && e.button !== 2) return;
     if (e.target && e.target.closest && e.target.closest('.lil-gui')) return;
+
     const hit = projectToGround(e.clientX, e.clientY);
     if (!hit) return;
+    torch.setCursorTarget(hit.x, hit.z);
 
-    // 1. Clicou na Pilha de Tochas ao lado do braseiro -> pega uma tocha na mão!
-    if (sceneProps.hitTestTorchPile(raycaster, hit)) {
-      baitSystem.putAwayMeat();
-      torch.pickUp(hit.x, hit.z, false);
-      sceneProps.triggerPilePickup();
+    const hand = e.button === 0 ? 'left' : 'right';
+    const otherHand = hand === 'left' ? 'right' : 'left';
+
+    // Se a mão clicada já segura um item -> inicia gesto de soltar/arremessar (concluído no pointerup)
+    if (hasItemInHand(hand)) {
+      dragState[hand] = {
+        startX: hit.x,
+        startZ: hit.z,
+        samples: [{ x: hit.x, z: hit.z, t: elapsedTime }],
+      };
+      return;
+    }
+
+    // Mão vazia:
+    // 1. Se passou sobre uma tocha no chão -> pega nessa mão!
+    const groundTorch = torch.hitTestGroundTorch(hit.x, hit.z);
+    if (groundTorch) {
+      torch.pickUpTorch(groundTorch, hand);
       syncCanvasCursor();
       return;
     }
 
-    // 2. Clicou na Peça de Carne pendurada -> pega um pedaço de carne na mão!
+    // 2. Se passou sobre a carne pendurada -> pega um pedaço de carne nessa mão!
     if (sceneProps.hitTestHangingMeat(raycaster, hit)) {
-      torch.putAway();
-      baitSystem.pickUpMeat();
+      baitSystem.pickUpMeat(hand, hit.x, hit.z);
       sceneProps.triggerMeatPickup();
       syncCanvasCursor();
       return;
     }
 
-    // 3. Se estiver segurando carne -> joga a carne no chão!
-    if (baitSystem.holdingMeat) {
-      baitSystem.throwMeat(hit.x, hit.z);
-      syncCanvasCursor();
-      return;
-    }
-
-    // 4. Se estiver segurando tocha -> pederneira (1 clique faisquinha, 2 cliques chance de acender!)
-    if (torch.holding) {
-      torch.handlePointerDown(hit.x, hit.z, e.clientX, e.clientY, elapsedTime);
+    // 3. Mão vazia clicando no vazio: se a OUTRA mão segura uma tocha, bate a pederneira!
+    // (Se ambas as mãos estiverem ocupadas, nunca entra aqui — impossível usar pederneira!)
+    const otherTorch = torch.getHeldTorch(otherHand);
+    if (otherTorch) {
+      torch.handleFlintClick(otherTorch, e.clientX, e.clientY, elapsedTime);
     }
   });
 
-  // Atalhos opcionais de teclado (Esc larga o item da mão)
+  window.addEventListener('pointerup', (e) => {
+    if (e.button !== 0 && e.button !== 2) return;
+    const hand = e.button === 0 ? 'left' : 'right';
+    const ds = dragState[hand];
+    if (!ds) return;
+    dragState[hand] = null;
+
+    if (!params.interactiveMouse || !hasItemInHand(hand)) return;
+
+    const hit = projectToGround(e.clientX, e.clientY);
+    const endX = hit ? hit.x : torch.cursorPos.x;
+    const endZ = hit ? hit.z : torch.cursorPos.z;
+
+    // Calcula vetor de lançamento a partir do movimento recente do mouse (direção + distância)
+    const totalDisp = Math.hypot(endX - ds.startX, endZ - ds.startZ);
+    let vx = 0;
+    let vy = 0.45;
+    let vz = 0;
+
+    if (totalDisp >= 0.35 && ds.samples.length > 0) {
+      const ref = ds.samples[0];
+      const dtMove = Math.max(0.035, elapsedTime - ref.t);
+      let rawVx = ((endX - ref.x) / dtMove) * 0.72;
+      let rawVz = ((endZ - ref.z) / dtMove) * 0.72;
+      const spd = Math.hypot(rawVx, rawVz);
+      const maxThrowSpd = 15.0;
+      if (spd > maxThrowSpd) {
+        const s = maxThrowSpd / spd;
+        rawVx *= s;
+        rawVz *= s;
+      }
+      const clampedSpd = Math.min(spd, maxThrowSpd);
+      vx = rawVx;
+      vz = rawVz;
+      vy = 1.25 + Math.min(5.2, clampedSpd * 0.38);
+    }
+
+    const heldTorch = torch.getHeldTorch(hand);
+    if (heldTorch) {
+      torch.releaseTorch(heldTorch, vx, vy, vz);
+    } else if (baitSystem.holding[hand]) {
+      baitSystem.throwMeatFromHand(hand, vx, vy, vz);
+    }
+    syncCanvasCursor();
+  });
+
+  // Atalhos opcionais de teclado (Esc larga os itens das duas mãos no chão)
   let toolGuiCtrl = null;
   function setActiveTool(toolNum) {
     params.activeTool = toolNum;
-    if (toolNum === 1) {
-      baitSystem.putAwayMeat();
-      if (!torch.holding) torch.pickUp(torch.pos.x, torch.pos.z, false);
-    } else if (toolNum === 2) {
-      torch.putAway();
-      baitSystem.pickUpMeat();
-    } else {
-      torch.putAway();
-      baitSystem.putAwayMeat();
+    if (toolNum === 0) {
+      const hl = torch.getHeldTorch('left');
+      const hr = torch.getHeldTorch('right');
+      if (hl) torch.releaseTorch(hl, 0, 0.3, 0);
+      if (hr) torch.releaseTorch(hr, 0, 0.3, 0);
+      if (baitSystem.holding.left) baitSystem.throwMeatFromHand('left', 0, 0.3, 0);
+      if (baitSystem.holding.right) baitSystem.throwMeatFromHand('right', 0, 0.3, 0);
     }
     syncCanvasCursor();
     if (toolGuiCtrl) toolGuiCtrl.updateDisplay();
@@ -352,11 +441,12 @@
     lastFrameMs = nowMs;
     elapsedTime += dt;
 
+    const busyCount = getHandsBusyCount();
     brazier.update(elapsedTime, params.brazierRadiusScale);
     sceneProps.update(dt, elapsedTime);
-    torch.update(dt, elapsedTime, params, brazierPos);
-    baitSystem.update(dt, elapsedTime, params, torch.pos);
-    swarm.update(dt, elapsedTime, params, brazier, torch, baitSystem.baits);
+    torch.update(dt, elapsedTime, params, brazierPos, busyCount);
+    baitSystem.update(dt, elapsedTime, params, torch.cursorPos, busyCount);
+    swarm.update(dt, elapsedTime, params, brazier, torch, baitSystem);
     syncCanvasCursor();
 
     renderer.render(scene, camera);

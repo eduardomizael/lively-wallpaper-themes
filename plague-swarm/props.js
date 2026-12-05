@@ -1,13 +1,12 @@
 (function (global) {
   'use strict';
 
-  // Cria a Pilha de Tochas Rústicas e a Peça de Carne Pendurada com gotejamento e poça de sangue escuro
+  // Cria a Peça de Carne Pendurada com gotejamento e poça de sangue quase preto ao lado do braseiro
   function createSceneProps(scene, brazierPos, torchApi, baitApi) {
     const bx = brazierPos.x;
     const bz = brazierPos.z;
 
     const barkTex = torchApi.barkTex;
-    const clothTex = torchApi.clothTex;
     const meatTex = baitApi.meatTex;
     const bloodTex = baitApi.bloodTex;
 
@@ -34,42 +33,7 @@
     });
 
     // =========================================================================
-    // 1. PILHA DE TOCHAS AO LADO DO BRASEIRO (área bem iluminada e desobstruída da clareira)
-    // =========================================================================
-    const pilePos = new THREE.Vector3(bx - 1.35, 0.0, bz + 2.25);
-    const pileGroup = new THREE.Group();
-    pileGroup.position.copy(pilePos);
-    scene.add(pileGroup);
-
-    // 6 tochas rústicas empilhadas/inclinadas com cabos e cabeças de trapo bem legíveis à luz do fogo
-    const pileLayouts = [
-      { x: -0.26, y: 0.14, z:  0.14, rx: 1.54, ry:  0.55, rz:  0.15 },
-      { x:  0.04, y: 0.14, z: -0.06, rx: 1.56, ry:  0.82, rz: -0.10 },
-      { x:  0.28, y: 0.14, z:  0.18, rx: 1.55, ry:  0.35, rz:  0.24 },
-      { x: -0.12, y: 0.30, z:  0.05, rx: 1.44, ry:  0.65, rz: -0.22 },
-      { x:  0.16, y: 0.32, z:  0.10, rx: 1.38, ry:  0.96, rz:  0.18 },
-      { x:  0.02, y: 0.48, z:  0.04, rx: 1.24, ry:  0.48, rz: -0.12 },
-    ];
-
-    const pileTorches = [];
-    for (let i = 0; i < pileLayouts.length; i++) {
-      const cfg = pileLayouts[i];
-      const tModel = torchApi.createTorchModel(false);
-      tModel.scale.set(1.08, 1.05, 1.08);
-      tModel.position.set(cfg.x, cfg.y, cfg.z);
-      tModel.rotation.set(cfg.rx, cfg.ry, cfg.rz);
-      tModel.traverse((obj) => {
-        if (obj.isMesh) {
-          obj.castShadow = true;
-          obj.receiveShadow = true;
-        }
-      });
-      pileGroup.add(tModel);
-      pileTorches.push(tModel);
-    }
-
-    // =========================================================================
-    // 2. PEDAÇO DE CARNE PENDURADO PRÓXIMO AO FOGO (à direita do braseiro, fora da chama e dos ratos!)
+    // 1. PEDAÇO DE CARNE PENDURADO PRÓXIMO AO FOGO (à direita do braseiro, fora da chama e dos ratos!)
     // =========================================================================
     const rackPos = new THREE.Vector3(bx + 2.45, 0.0, bz + 0.55);
     const rackGroup = new THREE.Group();
@@ -252,24 +216,12 @@
     let meatSwingVel = 0;
     let meatSwingAng = 0;
 
-    // Alvos de raycast para hover/clique precisos
+    // Alvos de raycast para hover/clique precisos na carne pendurada
     const meatHitTargets = [hangingMeatMesh, hookCurve, hookStem];
 
     return {
-      pilePos,
       rackPos,
-      pileGroup,
       rackGroup,
-
-      hitTestTorchPile(raycaster, groundHit) {
-        if (raycaster && raycaster.intersectObjects(pileTorches, true).length > 0) {
-          return true;
-        }
-        if (groundHit) {
-          return Math.hypot(groundHit.x - pilePos.x, groundHit.z - pilePos.z) < 1.35;
-        }
-        return false;
-      },
 
       hitTestHangingMeat(raycaster, groundHit) {
         if (raycaster && raycaster.intersectObjects(meatHitTargets, true).length > 0) {
@@ -281,23 +233,11 @@
         return false;
       },
 
-      triggerPilePickup() {
-        pileShake = 1.0;
-      },
-
       triggerMeatPickup() {
         meatSwingVel += (Math.random() > 0.5 ? 1 : -1) * 2.2;
       },
 
       update(dt, time) {
-        // Feedback sutil na pilha ao pegar uma tocha
-        if (pileShake > 0) {
-          pileShake = Math.max(0, pileShake - dt * 3.8);
-          const s = 1.0 + Math.sin(pileShake * Math.PI * 3.0) * 0.05 * pileShake;
-          pileGroup.scale.set(s, 1.0 / s, s);
-        } else {
-          pileGroup.scale.set(1, 1, 1);
-        }
 
         // Balanço físico suave (pêndulo amortecido) da carne pendurada
         const springAcc = -11.0 * meatSwingAng - 2.4 * meatSwingVel;

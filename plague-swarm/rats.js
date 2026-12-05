@@ -188,8 +188,12 @@
         uBrazierPos: { value: new THREE.Vector3(-3.0, 2.2, -0.6) },
         uBrazierPower: { value: 1.0 },
         uBrazierRadius: { value: 10.0 },
-        uTorchPos: { value: new THREE.Vector3(3.0, 1.8, 1.0) },
-        uTorchPower: { value: 0.8 },
+        uTorch0Pos: { value: new THREE.Vector3(0, 1.0, 0) },
+        uTorch0Power: { value: 0.0 },
+        uTorch1Pos: { value: new THREE.Vector3(0, 1.0, 0) },
+        uTorch1Power: { value: 0.0 },
+        uTorch2Pos: { value: new THREE.Vector3(0, 1.0, 0) },
+        uTorch2Power: { value: 0.0 },
         uTorchRadius: { value: 8.5 },
         uFlintPos: { value: new THREE.Vector3(0, 0.9, 0) },
         uFlintPower: { value: 0.0 },
@@ -249,8 +253,12 @@
         uniform float uBrazierPower;
         uniform float uBrazierRadius;
 
-        uniform vec3 uTorchPos;
-        uniform float uTorchPower;
+        uniform vec3 uTorch0Pos;
+        uniform float uTorch0Power;
+        uniform vec3 uTorch1Pos;
+        uniform float uTorch1Power;
+        uniform vec3 uTorch2Pos;
+        uniform float uTorch2Power;
         uniform float uTorchRadius;
 
         uniform vec3 uFlintPos;
@@ -393,7 +401,9 @@
 
           vec3 col = ambient;
           col += evalFireLight(uBrazierPos, uBrazierPower * 3.0, uBrazierRadius, vec3(1.0, 0.50, 0.16), N, V, baseCol, rough, wetSheen, earOrTail, ao);
-          col += evalFireLight(uTorchPos,   uTorchPower * 2.6,   uTorchRadius,   vec3(1.0, 0.56, 0.20), N, V, baseCol, rough, wetSheen, earOrTail, ao);
+          col += evalFireLight(uTorch0Pos,  uTorch0Power * 2.6,  uTorchRadius,   vec3(1.0, 0.56, 0.20), N, V, baseCol, rough, wetSheen, earOrTail, ao);
+          col += evalFireLight(uTorch1Pos,  uTorch1Power * 2.6,  uTorchRadius,   vec3(1.0, 0.56, 0.20), N, V, baseCol, rough, wetSheen, earOrTail, ao);
+          col += evalFireLight(uTorch2Pos,  uTorch2Power * 2.6,  uTorchRadius,   vec3(1.0, 0.56, 0.20), N, V, baseCol, rough, wetSheen, earOrTail, ao);
           col += evalFireLight(uFlintPos,   uFlintPower * 2.8,   6.2,            vec3(1.0, 0.84, 0.46), N, V, baseCol, rough, wetSheen, earOrTail, ao);
 
           // Fog exponencial suave para fundir as bordas na escuridão
@@ -694,30 +704,57 @@
         eyeMat.uniforms.uCoreColor.value.copy(pal.core);
         eyeMat.uniforms.uGlowColor.value.copy(pal.glow);
       },
-      update(dt, time, params, brazier, torch, baits) {
+      update(dt, time, params, brazier, torchSys, baitSys) {
         const count = Math.max(200, Math.min(MAX_RATS, Math.round(params.ratCount || 2200)));
         ratMesh.count = count;
         eyeMesh.count = count;
 
         const speedMult = (params.swarmSpeed || 100) / 100;
         const brazierRad = 4.55 * (params.brazierRadiusScale || 1.0) * (0.96 + 0.04 * brazier.currentFlicker);
-        const torchActive = params.interactiveMouse && torch.holding && torch.intensity > 0.02;
-        const torchRad = torchActive
-          ? 4.65 * (params.torchRadiusScale || 1.0) * (0.38 + 0.62 * Math.min(1.0, torch.intensity))
-          : 0.0;
-        const flintActive = params.interactiveMouse && torch.holding && torch.flintFlash > 0.04;
-        const flintRad = flintActive ? 2.15 * torch.flintFlash : 0.0;
+        const rScale = params.torchRadiusScale || 1.0;
 
-        // Se o usuário segura uma tocha APAGADA fora da clareira do braseiro, os ratos atacam imediatamente!
-        const unlitTorchThreat =
-          params.interactiveMouse &&
-          torch.holding &&
-          !torch.lit &&
-          Math.hypot(torch.pos.x - brazier.position.x, torch.pos.z - brazier.position.z) > brazierRad * 0.90;
-        let torchAttackers = 0;
+        const flintActive = params.interactiveMouse && torchSys.flintFlash > 0.04;
+        const flintRad = flintActive ? 2.15 * torchSys.flintFlash : 0.0;
 
-        // Filtra pedaços de carne ativos que não estejam diretamente sob fogo intenso
+        // Coleta todas as tochas acesas/apagando (na mão OU deixadas no chão!) e tochas apagadas na mão
+        const litTorches = [];
+        const unlitHeldTorches = [];
+        const allTorches = torchSys.torches || [];
+        for (let tIdx = 0; tIdx < allTorches.length; tIdx++) {
+          const t = allTorches[tIdx];
+          if (t.intensity > 0.02) {
+            const isHeld = t.location === 'left' || t.location === 'right';
+            const rad = 4.65 * rScale * (0.38 + 0.62 * Math.min(1.0, t.intensity));
+            litTorches.push({
+              x: t.tipWorldPos.x - (isHeld ? 0.35 : 0.0),
+              z: t.tipWorldPos.z - (isHeld ? 0.42 : 0.0),
+              rad,
+              intensity: t.intensity,
+            });
+          } else if ((t.location === 'left' || t.location === 'right') && params.interactiveMouse) {
+            // Tocha apagada na mão: ratos avançam sobre ela e derrubam ao encostar!
+            const dB = Math.hypot(t.pos.x - brazier.position.x, t.pos.z - brazier.position.z);
+            if (dB > brazierRad * 0.88) {
+              unlitHeldTorches.push({ torch: t, x: t.pos.x, z: t.pos.z, hits: 0 });
+            }
+          }
+        }
+
+        // Carne segurada na mão esquerda ou direita: se encostar nos ratos, cai imediatamente no chão!
+        const heldMeats = [];
+        if (baitSys && params.interactiveMouse) {
+          const hNames = ['left', 'right'];
+          for (let h = 0; h < 2; h++) {
+            const hn = hNames[h];
+            if (!baitSys.holding[hn]) continue;
+            const mp = baitSys.handMeatPos[hn];
+            heldMeats.push({ hand: hn, x: mp.x, z: mp.z, hits: 0 });
+          }
+        }
+
+        // Filtra pedaços de carne ativos no chão que não estejam diretamente sob fogo intenso
         const activeBaits = [];
+        const baits = baitSys ? baitSys.baits : [];
         if (baits && baits.length) {
           for (let b = 0; b < baits.length; b++) {
             const bt = baits[b];
@@ -751,11 +788,8 @@
 
         const bx = brazier.position.x;
         const bz = brazier.position.z;
-        // Centro de repulsão da tocha compensando a paralaxe da chama elevada na câmera isométrica
-        const tx = torch.pos.x - 0.45;
-        const tz = torch.pos.z - 0.55;
-        const fx = torch.flintPos.x;
-        const fz = torch.flintPos.z;
+        const fx = torchSys.flintPos.x;
+        const fz = torchSys.flintPos.z;
 
         const matArray = ratMesh.instanceMatrix.array;
         const eAx0 = edgeAx[0], eAz0 = edgeAz[0], eNx0 = edgeNx[0], eNz0 = edgeNz[0];
@@ -790,17 +824,34 @@
           ax += Math.cos(jitterAngle[i]) * 2.6;
           az += Math.sin(jitterAngle[i]) * 2.6;
 
-          // Se a tocha na mão apagou fora do braseiro, os ratos avançam imediatamente em direção a ela!
-          if (unlitTorchThreat) {
-            const dxU = torch.pos.x - x;
-            const dzU = torch.pos.z - z;
+          // Se há tocha APAGADA na mão fora do braseiro, os ratos avançam sobre ela!
+          for (let u = 0; u < unlitHeldTorches.length; u++) {
+            const ut = unlitHeldTorches[u];
+            const dxU = ut.x - x;
+            const dzU = ut.z - z;
             const dU = Math.hypot(dxU, dzU) || 0.001;
-            if (dU < 9.5) {
-              const rush = 28.0 * (1.0 - dU / 9.5) + 7.0;
+            if (dU < 9.0) {
+              const rush = 26.0 * (1.0 - dU / 9.0) + 6.5;
               ax += (dxU / dU) * rush;
               az += (dzU / dU) * rush;
-              if (dU < 0.92) {
-                torchAttackers++;
+              if (dU < 0.88) {
+                ut.hits++;
+              }
+            }
+          }
+
+          // Se há carne segurada na mão, checa contato com ratos (se encostar, cai imediatamente no chão!)
+          for (let m = 0; m < heldMeats.length; m++) {
+            const hm = heldMeats[m];
+            const dxM = hm.x - x;
+            const dzM = hm.z - z;
+            const dM = Math.hypot(dxM, dzM) || 0.001;
+            if (dM < 5.5) {
+              const pullM = 14.0 * (1.0 - dM / 5.5);
+              ax += (dxM / dM) * pullM;
+              az += (dzM / dM) * pullM;
+              if (dM < 0.85) {
+                hm.hits++;
               }
             }
           }
@@ -918,15 +969,16 @@
             }
           }
 
-          // Fotofobia: Tocha do Mouse — SEM atração! Afasta e desvia ao redor da chama
-          if (torchActive) {
-            const ddx = x - tx;
-            const ddz = z - tz;
+          // Fotofobia: todas as tochas acesas (na mão ou deixadas acesas no chão!)
+          for (let lt = 0; lt < litTorches.length; lt++) {
+            const tr = litTorches[lt];
+            const ddx = x - tr.x;
+            const ddz = z - tr.z;
             const dist = Math.hypot(ddx, ddz) || 0.001;
-            const avoidOuter = torchRad + 1.8;
-            if (dist < torchRad) {
-              const t = 1.0 - dist / torchRad;
-              const repel = (32.0 + t * 72.0) * Math.min(1.15, torch.intensity);
+            const avoidOuter = tr.rad + 1.8;
+            if (dist < tr.rad) {
+              const t = 1.0 - dist / tr.rad;
+              const repel = (32.0 + t * 72.0) * Math.min(1.15, tr.intensity);
               ax += (ddx / dist) * repel;
               az += (ddz / dist) * repel;
               panic = Math.max(panic, 1.0 + t);
@@ -935,26 +987,26 @@
               const nx = ddx / dist;
               const nz = ddz / dist;
               const approach = -(curVx * nx + curVz * nz);
-              const k = 1.0 - (dist - torchRad) / 1.8;
+              const k = 1.0 - (dist - tr.rad) / 1.8;
               if (approach > -0.3) {
                 const crossSide = (curVx * (-nz) + curVz * nx) >= 0 ? 1.0 : -1.0;
                 const tangX = -nz * crossSide;
                 const tangZ =  nx * crossSide;
-                const steer = (8.5 + Math.max(0, approach) * 5.0) * k * Math.min(1.0, torch.intensity);
+                const steer = (8.5 + Math.max(0, approach) * 5.0) * k * Math.min(1.0, tr.intensity);
                 ax += tangX * steer + nx * (4.8 * k);
                 az += tangZ * steer + nz * (4.8 * k);
               }
             }
           }
 
-          // Flash rápido da pederneira (1 clique falha = micro-susto local)
+          // Flash rápido da pederneira (micro-susto local)
           if (flintActive) {
             const ddx = x - fx;
             const ddz = z - fz;
             const dist = Math.hypot(ddx, ddz) || 0.001;
             if (dist < flintRad) {
               const t = 1.0 - dist / flintRad;
-              const repel = 22.0 * t * torch.flintFlash;
+              const repel = 22.0 * t * torchSys.flintFlash;
               ax += (ddx / dist) * repel;
               az += (ddz / dist) * repel;
               panic = Math.max(panic, 0.55 * t);
@@ -1077,27 +1129,49 @@
           matArray[mOff + 15] = 1.0;
         }
 
-        // Se os ratos alcançaram a tocha apagada, ela cai no chão e é perdida!
-        if (unlitTorchThreat && torchAttackers >= 2) {
-          torch.dropAndLoseTorch();
+        // Se os ratos encostaram em uma tocha apagada na mão, ela cai no chão ali mesmo!
+        for (let u = 0; u < unlitHeldTorches.length; u++) {
+          if (unlitHeldTorches[u].hits >= 1) {
+            torchSys.knockOutOfHand(unlitHeldTorches[u].torch);
+          }
+        }
+
+        // Se a carne segurada na mão encostou nos ratos, ela cai imediatamente no chão!
+        for (let m = 0; m < heldMeats.length; m++) {
+          if (heldMeats[m].hits >= 1) {
+            baitSys.dropHeldMeat(heldMeats[m].hand);
+          }
         }
 
         ratMesh.instanceMatrix.needsUpdate = true;
         animAttrRat.needsUpdate = true;
         animAttrEye.needsUpdate = true;
 
-        // Atualiza uniforms de iluminação dos ratos e olhos
+        // Atualiza uniforms de iluminação dos ratos e olhos (todas as 3 tochas + braseiro + pederneira)
         ratMat.uniforms.uTime.value = time;
         ratMat.uniforms.uBrazierPos.value.copy(brazier.light.position);
         ratMat.uniforms.uBrazierPower.value = brazier.currentFlicker;
         ratMat.uniforms.uBrazierRadius.value = 11.0 * (params.brazierRadiusScale || 1.0);
 
-        ratMat.uniforms.uTorchPos.value.copy(torch.light.position);
-        ratMat.uniforms.uTorchPower.value = torchActive ? torch.intensity : 0.0;
-        ratMat.uniforms.uTorchRadius.value = 9.0 * (params.torchRadiusScale || 1.0);
+        const t0 = allTorches[0];
+        const t1 = allTorches[1];
+        const t2 = allTorches[2];
+        if (t0) {
+          ratMat.uniforms.uTorch0Pos.value.copy(t0.light.position);
+          ratMat.uniforms.uTorch0Power.value = t0.intensity;
+        }
+        if (t1) {
+          ratMat.uniforms.uTorch1Pos.value.copy(t1.light.position);
+          ratMat.uniforms.uTorch1Power.value = t1.intensity;
+        }
+        if (t2) {
+          ratMat.uniforms.uTorch2Pos.value.copy(t2.light.position);
+          ratMat.uniforms.uTorch2Power.value = t2.intensity;
+        }
+        ratMat.uniforms.uTorchRadius.value = 9.0 * rScale;
 
-        ratMat.uniforms.uFlintPos.value.copy(torch.flintLight.position);
-        ratMat.uniforms.uFlintPower.value = flintActive ? torch.flintFlash : 0.0;
+        ratMat.uniforms.uFlintPos.value.copy(torchSys.flintLight.position);
+        ratMat.uniforms.uFlintPower.value = flintActive ? torchSys.flintFlash : 0.0;
 
         eyeMat.uniforms.uTime.value = time;
         eyeMat.uniforms.uBrightness.value = (params.eyeBrightness || 115) / 100;

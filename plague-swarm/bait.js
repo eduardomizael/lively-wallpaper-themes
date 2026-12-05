@@ -315,11 +315,22 @@
     const bloodTex = createRealisticBloodStainTextures();
     const meatTex = createRottenMeatTextures();
 
-    // Cursor 3D da Ferramenta 2 (pedaço rasgado de carne crua/meio podre com realce sutil no escuro)
-    const cursorMeat = createRottenMeatChunkMesh(meatTex, true, 1024);
-    cursorMeat.scale.set(1.22, 1.22, 1.22);
-    cursorMeat.visible = false;
-    scene.add(cursorMeat);
+    // Meshes 3D de carne para Mão Esquerda e Mão Direita
+    const handMeatMeshes = {
+      left: createRottenMeatChunkMesh(meatTex, true, 1024),
+      right: createRottenMeatChunkMesh(meatTex, true, 1409),
+    };
+    handMeatMeshes.left.scale.set(1.08, 1.08, 1.08);
+    handMeatMeshes.right.scale.set(1.08, 1.08, 1.08);
+    handMeatMeshes.left.visible = false;
+    handMeatMeshes.right.visible = false;
+    scene.add(handMeatMeshes.left);
+    scene.add(handMeatMeshes.right);
+
+    const handMeatPos = {
+      left: new THREE.Vector3(0, 0.9, 0),
+      right: new THREE.Vector3(0, 0.9, 0),
+    };
 
     const MAX_BAITS = 6;
     const MAX_STAINS = 12;
@@ -336,7 +347,9 @@
         x: 0,
         y: 0,
         z: 0,
+        vx: 0,
         vy: 0,
+        vz: 0,
         amount: 0,
         eatingCount: 0,
         stainRef: null,
@@ -394,59 +407,103 @@
       return st;
     }
 
+    function spawnThrownMeat(x, y, z, vx, vy, vz) {
+      const b = baits[baitCursor];
+      baitCursor = (baitCursor + 1) % MAX_BAITS;
+      b.active = true;
+      b.falling = true;
+      b.x = x;
+      b.y = Math.max(0.35, y);
+      b.z = z;
+      b.vx = vx || 0;
+      b.vy = vy !== undefined ? vy : 0.5;
+      b.vz = vz || 0;
+      b.amount = 1.0;
+      b.eatingCount = 0;
+      b.stainRef = null;
+      b.mesh.position.set(b.x, b.y, b.z);
+      b.mesh.rotation.set(
+        (Math.random() - 0.5) * 0.5,
+        Math.random() * Math.PI * 2,
+        (Math.random() - 0.5) * 0.5
+      );
+      b.mesh.scale.set(1.12, 1.12, 1.12);
+      b.mesh.visible = true;
+      return b;
+    }
+
     return {
       baits,
       meatTex,
       bloodTex,
-      holdingMeat: false,
+      holding: { left: false, right: false },
+      handMeatPos,
       allocateStain,
 
-      pickUpMeat() {
-        this.holdingMeat = true;
+      pickUpMeat(hand, startX, startZ) {
+        if (hand !== 'left' && hand !== 'right') return false;
+        this.holding[hand] = true;
+        if (typeof startX === 'number' && typeof startZ === 'number') {
+          handMeatPos[hand].set(startX, 0.92, startZ);
+        }
+        return true;
       },
 
-      putAwayMeat() {
-        this.holdingMeat = false;
+      isHoldingAny() {
+        return this.holding.left || this.holding.right;
       },
 
+      // Soltar no lugar ou arremessar fisicamente com velocidade/direção do gesto de arraste
+      throwMeatFromHand(hand, vx, vy, vz) {
+        if (!this.holding[hand]) return false;
+        this.holding[hand] = false;
+        const p = handMeatPos[hand];
+        spawnThrownMeat(p.x, p.y, p.z, vx, vy, vz);
+        return true;
+      },
+
+      // Quando a carne na mão encosta nos ratos, ela cai imediatamente no chão ali mesmo!
+      dropHeldMeat(hand) {
+        if (!this.holding[hand]) return false;
+        this.holding[hand] = false;
+        const p = handMeatPos[hand];
+        const ang = Math.random() * Math.PI * 2;
+        spawnThrownMeat(p.x, p.y, p.z, Math.cos(ang) * 0.65, 0.4, Math.sin(ang) * 0.65);
+        return true;
+      },
+
+      // Compatibilidade para modo demo (?demoBait)
       throwMeat(x, z) {
-        this.holdingMeat = false;
-        const b = baits[baitCursor];
-        baitCursor = (baitCursor + 1) % MAX_BAITS;
-        b.active = true;
-        b.falling = true;
-        b.x = x;
-        b.y = 1.45;
-        b.z = z;
-        b.vy = -1.2;
-        b.amount = 1.0;
-        b.eatingCount = 0;
-        b.stainRef = null;
-        b.mesh.position.set(x, b.y, z);
-        b.mesh.rotation.set(
-          (Math.random() - 0.5) * 0.5,
-          Math.random() * Math.PI * 2,
-          (Math.random() - 0.5) * 0.5
-        );
-        b.mesh.scale.set(1.15, 1.15, 1.15);
-        b.mesh.visible = true;
+        spawnThrownMeat(x, 1.45, z, 0, -1.2, 0);
       },
 
-      update(dt, time, params, pointerPos) {
-        const isMeatTool = this.holdingMeat && params.interactiveMouse;
+      update(dt, time, params, cursorPos, handsBusyCount) {
+        const twoItems = (handsBusyCount || 0) >= 2;
+        const sideOffset = twoItems ? 0.58 : 0.28;
+        const followLerp = 1.0 - Math.exp(-15.0 * dt);
 
-        cursorMeat.visible = isMeatTool;
-        if (cursorMeat.visible && pointerPos) {
-          cursorMeat.position.set(
-            pointerPos.x,
-            1.12 + Math.sin(time * 3.8) * 0.05,
-            pointerPos.z
-          );
-          cursorMeat.rotation.set(
-            0.22 + Math.sin(time * 2.4) * 0.07,
-            time * 0.55,
-            -0.16 + Math.cos(time * 2.1) * 0.07
-          );
+        const hands = ['left', 'right'];
+        for (let h = 0; h < 2; h++) {
+          const hand = hands[h];
+          const mesh = handMeatMeshes[hand];
+          const show = this.holding[hand] && params.interactiveMouse;
+          mesh.visible = show;
+          if (show && cursorPos) {
+            const sign = hand === 'left' ? -1 : 1;
+            const tx = cursorPos.x + sign * sideOffset;
+            const tz = cursorPos.z - sign * (twoItems ? 0.14 : 0.06);
+            const ty = 0.88 + Math.sin(time * 3.8 + h * 1.7) * 0.04;
+            handMeatPos[hand].x += (tx - handMeatPos[hand].x) * followLerp;
+            handMeatPos[hand].z += (tz - handMeatPos[hand].z) * followLerp;
+            handMeatPos[hand].y += (ty - handMeatPos[hand].y) * followLerp;
+
+            mesh.position.copy(handMeatPos[hand]);
+            mesh.rotation.set(
+              0.22 + Math.sin(time * 2.4 + h) * 0.07,
+              time * 0.55 + h * 1.5,
+              -0.16 * sign + Math.cos(time * 2.1 + h) * 0.07
+            );
+          }
         }
 
         for (let i = 0; i < MAX_BAITS; i++) {
@@ -454,16 +511,25 @@
           if (!b.active) continue;
 
           if (b.falling) {
-            b.vy -= 18.0 * dt;
+            b.vy -= 17.5 * dt;
+            b.x += b.vx * dt;
             b.y += b.vy * dt;
-            b.mesh.rotation.x += dt * 3.2;
+            b.z += b.vz * dt;
+            b.x = Math.max(-16.5, Math.min(16.5, b.x));
+            b.z = Math.max(-11.5, Math.min(11.5, b.z));
+            b.mesh.rotation.x += dt * 3.8;
+            b.mesh.rotation.z += dt * 2.2;
             if (b.y <= 0.12) {
               b.y = 0.12;
-              if (Math.abs(b.vy) > 3.2) {
-                b.vy = Math.abs(b.vy) * 0.24;
+              if (Math.abs(b.vy) > 2.4) {
+                b.vy = Math.abs(b.vy) * 0.26;
+                b.vx *= 0.48;
+                b.vz *= 0.48;
               } else {
                 b.falling = false;
+                b.vx = 0;
                 b.vy = 0;
+                b.vz = 0;
                 b.mesh.rotation.x = 0.06;
                 b.stainRef = allocateStain(b.x, b.z);
               }

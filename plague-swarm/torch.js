@@ -73,7 +73,6 @@
     bCtx.fillStyle = '#787878';
     bCtx.fillRect(0, 0, size, size);
 
-    // Trama grosseira de tecido de saco/trapo + dobras diagonais
     for (let y = 0; y < size; y += 3) {
       dCtx.fillStyle = `rgba(30, 24, 19, ${(0.18 + rand() * 0.25).toFixed(2)})`;
       dCtx.fillRect(0, y, size, 1.5);
@@ -84,7 +83,6 @@
       dCtx.fillStyle = `rgba(96, 84, 68, ${(0.12 + rand() * 0.22).toFixed(2)})`;
       dCtx.fillRect(x, 0, 1.5, size);
     }
-    // Dobras diagonais e manchas de piche/óleo/fuligem
     for (let i = 0; i < 34; i++) {
       const y = rand() * size;
       dCtx.strokeStyle = `rgba(18, 13, 10, ${(0.35 + rand() * 0.45).toFixed(2)})`;
@@ -101,7 +99,6 @@
       bCtx.lineTo(size, y + (rand() - 0.5) * 32);
       bCtx.stroke();
     }
-    // Topo fortemente carbonizado/chamuscado
     const g = dCtx.createLinearGradient(0, 0, 0, size * 0.55);
     g.addColorStop(0, 'rgba(10, 8, 7, 0.92)');
     g.addColorStop(0.6, 'rgba(28, 20, 14, 0.45)');
@@ -116,7 +113,7 @@
     return { map, bumpMap };
   }
 
-  // Deforma vértices de uma geometria com irregularidade orgânica rústica (quebra perfeição geométrica!)
+  // Deforma vértices de uma geometria com irregularidade orgânica rústica
   function roughenGeometry(geom, ampX, ampY, ampZ, bendFn) {
     const pos = geom.attributes.position;
     for (let i = 0; i < pos.count; i++) {
@@ -138,16 +135,9 @@
     return geom;
   }
 
-  function createTorchSystem(scene, glowTex) {
-    const group = new THREE.Group();
-    scene.add(group);
-
-    // Modelo 3D da tocha improvisada RÚSTICA e COMPACTA (galho torto + trapo rasgado chamuscado)
-    const torchProp = new THREE.Group();
-    torchProp.position.set(0, 0.68, 0);
-    torchProp.scale.set(0.92, 0.88, 0.92);
-    torchProp.rotation.set(0.45, 0.25, 1.08);
-    group.add(torchProp);
+  function createTorchSystem(scene, glowTex, brazierPos) {
+    const bx = brazierPos ? brazierPos.x : -2.6;
+    const bz = brazierPos ? brazierPos.z : -0.6;
 
     const barkTex = createBarkTextures();
     const clothTex = createCharredClothTextures();
@@ -160,32 +150,14 @@
       roughness: 0.96,
       metalness: 0.0,
     });
-    // Trapo velho de estopa encardida + carbonizado de preto no topo (100% fosco, sem brilho!)
-    const clothMat = new THREE.MeshStandardMaterial({
-      color: 0xa69780,
-      map: clothTex.map,
-      bumpMap: clothTex.bumpMap,
-      bumpScale: 0.065,
-      roughness: 0.97,
-      metalness: 0.0,
-      emissive: new THREE.Color(0x281206),
-      emissiveIntensity: 0.0,
-    });
-    const staticClothMat = new THREE.MeshStandardMaterial({
-      color: 0xb8a890,
-      map: clothTex.map,
-      bumpMap: clothTex.bumpMap,
-      bumpScale: 0.065,
-      roughness: 0.97,
-      metalness: 0.0,
-    });
+
     const ropeMat = new THREE.MeshStandardMaterial({
       color: 0x6c5b43,
       roughness: 0.96,
       metalness: 0.0,
     });
 
-    // Geometrias compartilhadas da tocha rústica (reutilizadas na mão, na pilha e nas tochas caídas)
+    // Geometrias compartilhadas das 3 tochas rústicas
     const stickGeom = roughenGeometry(
       new THREE.CylinderGeometry(0.084, 0.056, 1.38, 9, 12),
       0.018, 0.010, 0.018,
@@ -204,6 +176,14 @@
     const rag1Geom = roughenGeometry(new THREE.BoxGeometry(0.11, 0.34, 0.026, 2, 4, 1), 0.018, 0.012, 0.018);
     const rag2Geom = roughenGeometry(new THREE.BoxGeometry(0.088, 0.28, 0.024, 2, 3, 1), 0.016, 0.012, 0.016);
     const rag3Geom = roughenGeometry(new THREE.BoxGeometry(0.075, 0.24, 0.022, 2, 3, 1), 0.015, 0.01, 0.015);
+    const burnShellGeom = roughenGeometry(new THREE.DodecahedronGeometry(0.215, 2), 0.028, 0.024, 0.028);
+    const flameGeom = new THREE.PlaneGeometry(0.56, 0.92, 4, 8);
+    flameGeom.translate(0, 0.28, 0);
+    const frontFlameGeom = new THREE.PlaneGeometry(0.46, 0.78, 4, 8);
+    frontFlameGeom.translate(0, 0.24, 0);
+    const tipGeom = new THREE.SphereGeometry(0.09, 8, 6);
+    const groundGlowGeom = new THREE.PlaneGeometry(3.2, 3.2);
+
     const bandGeoms = [];
     const ropeGeoms = [];
     for (let i = 0; i < 3; i++) {
@@ -211,10 +191,8 @@
       ropeGeoms.push(roughenGeometry(new THREE.TorusGeometry(0.115 + i * 0.018, 0.015, 5, 11), 0.011, 0.009, 0.011));
     }
 
-    function createTorchModel(isHandTorch) {
+    function createTorchModel(clothMaterial) {
       const mGroup = new THREE.Group();
-      const cMat = isHandTorch ? clothMat : staticClothMat;
-
       const sMesh = new THREE.Mesh(stickGeom, woodMat);
       sMesh.position.y = -0.70;
       mGroup.add(sMesh);
@@ -229,34 +207,34 @@
       k2.rotation.set(0.22, 0.3, 1.02);
       mGroup.add(k2);
 
-      const wb = new THREE.Mesh(wrapBaseGeom, cMat);
+      const wb = new THREE.Mesh(wrapBaseGeom, clothMaterial);
       wb.scale.set(1.05, 1.45, 0.92);
       wb.position.set(0.01, 0.05, 0.0);
       mGroup.add(wb);
 
-      const wt = new THREE.Mesh(wrapTopGeom, cMat);
+      const wt = new THREE.Mesh(wrapTopGeom, clothMaterial);
       wt.scale.set(0.96, 0.88, 1.08);
       wt.position.set(-0.02, 0.24, 0.015);
       mGroup.add(wt);
 
       for (let w = 0; w < 3; w++) {
-        const band = new THREE.Mesh(bandGeoms[w], cMat);
+        const band = new THREE.Mesh(bandGeoms[w], clothMaterial);
         band.position.set((w - 1) * 0.018, -0.08 + w * 0.12, (w % 2 === 0 ? 0.015 : -0.015));
         band.rotation.set(Math.PI / 2 + (w - 1) * 0.30, w * 0.24, w * 0.65);
         mGroup.add(band);
       }
 
-      const r1 = new THREE.Mesh(rag1Geom, cMat);
+      const r1 = new THREE.Mesh(rag1Geom, clothMaterial);
       r1.position.set(0.13, -0.22, 0.055);
       r1.rotation.set(0.26, 0.5, 0.48);
       mGroup.add(r1);
 
-      const r2 = new THREE.Mesh(rag2Geom, cMat);
+      const r2 = new THREE.Mesh(rag2Geom, clothMaterial);
       r2.position.set(-0.115, -0.22, -0.045);
       r2.rotation.set(-0.32, -0.4, -0.44);
       mGroup.add(r2);
 
-      const r3 = new THREE.Mesh(rag3Geom, cMat);
+      const r3 = new THREE.Mesh(rag3Geom, clothMaterial);
       r3.position.set(0.02, -0.25, -0.11);
       r3.rotation.set(-0.48, 0.2, 0.18);
       mGroup.add(r3);
@@ -267,174 +245,74 @@
         rope.rotation.set(Math.PI / 2 + (r === 1 ? -0.32 : 0.26), (r - 1) * 0.20, r * 0.75);
         mGroup.add(rope);
       }
+
+      mGroup.traverse((obj) => {
+        if (obj.isMesh) {
+          obj.castShadow = true;
+          obj.receiveShadow = true;
+        }
+      });
       return mGroup;
     }
 
-    torchProp.add(createTorchModel(true));
-
-    // Pool de tochas caídas no chão (quando os ratos alcançam uma tocha apagada, ela cai e é perdida!)
-    const MAX_DROPPED = 4;
-    const droppedTorches = [];
-    for (let i = 0; i < MAX_DROPPED; i++) {
-      const dm = createTorchModel(false);
-      dm.scale.set(0.90, 0.86, 0.90);
-      dm.visible = false;
-      scene.add(dm);
-      droppedTorches.push({
-        active: false,
-        mesh: dm,
-        vx: 0, vy: 0, vz: 0,
-        rxVel: 0, rzVel: 0,
-        age: 0,
-        landed: false,
+    function createBurnShellMaterial() {
+      return new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        side: THREE.FrontSide,
+        uniforms: {
+          uTime: { value: 0 },
+          uIntensity: { value: 0.0 },
+        },
+        vertexShader: `
+          varying vec3 vLocal;
+          varying vec3 vNormal;
+          varying vec3 vViewDir;
+          uniform float uTime;
+          void main() {
+            vLocal = position;
+            vec3 p = position * (1.0 + 0.08 * sin(uTime * 11.0 + position.y * 18.0 + position.x * 14.0));
+            vec4 mvPos = modelViewMatrix * vec4(p, 1.0);
+            vNormal = normalize(normalMatrix * normal);
+            vViewDir = normalize(-mvPos.xyz);
+            gl_Position = projectionMatrix * mvPos;
+          }
+        `,
+        fragmentShader: `
+          varying vec3 vLocal;
+          varying vec3 vNormal;
+          varying vec3 vViewDir;
+          uniform float uTime;
+          uniform float uIntensity;
+          void main() {
+            float n = sin(vLocal.x * 24.0 + uTime * 7.5) * cos(vLocal.y * 22.0 - uTime * 9.2)
+                    + sin(vLocal.z * 28.0 - uTime * 6.4) * 0.5;
+            float topMask = smoothstep(-0.18, 0.18, vLocal.y);
+            float rim = pow(1.0 - max(0.0, dot(normalize(vNormal), normalize(vViewDir))), 1.45);
+            float burn = smoothstep(-0.25, 0.95, n * 0.55 + rim * 1.15) * topMask;
+            vec3 col = mix(vec3(1.0, 0.28, 0.02), vec3(1.0, 0.82, 0.32), smoothstep(0.35, 0.95, burn));
+            float alpha = burn * uIntensity * 0.82;
+            if (alpha < 0.01) discard;
+            gl_FragColor = vec4(col * 1.25, alpha);
+          }
+        `,
       });
     }
-    let droppedCursor = 0;
 
-    // Âncora exata no centro da cabeça do trapo (para cravar o fogo envolvendo toda a ponta!)
-    const tipAnchor = new THREE.Object3D();
-    tipAnchor.position.set(0, 0.14, 0);
-    torchProp.add(tipAnchor);
-
-    // Invólucro de combustão viva que abraça 360° da cabeça do trapo (parece realmente queimando!)
-    const burnShellMat = new THREE.ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      side: THREE.FrontSide,
-      uniforms: {
-        uTime: { value: 0 },
-        uIntensity: { value: 1.0 },
-      },
-      vertexShader: `
-        varying vec3 vLocal;
-        varying vec3 vNormal;
-        varying vec3 vViewDir;
-        uniform float uTime;
-        void main() {
-          vLocal = position;
-          vec3 p = position * (1.0 + 0.08 * sin(uTime * 11.0 + position.y * 18.0 + position.x * 14.0));
-          vec4 mvPos = modelViewMatrix * vec4(p, 1.0);
-          vNormal = normalize(normalMatrix * normal);
-          vViewDir = normalize(-mvPos.xyz);
-          gl_Position = projectionMatrix * mvPos;
-        }
-      `,
-      fragmentShader: `
-        varying vec3 vLocal;
-        varying vec3 vNormal;
-        varying vec3 vViewDir;
-        uniform float uTime;
-        uniform float uIntensity;
-        void main() {
-          float n = sin(vLocal.x * 24.0 + uTime * 7.5) * cos(vLocal.y * 22.0 - uTime * 9.2)
-                  + sin(vLocal.z * 28.0 - uTime * 6.4) * 0.5;
-          float topMask = smoothstep(-0.18, 0.18, vLocal.y);
-          float rim = pow(1.0 - max(0.0, dot(normalize(vNormal), normalize(vViewDir))), 1.45);
-          float burn = smoothstep(-0.25, 0.95, n * 0.55 + rim * 1.15) * topMask;
-          vec3 col = mix(vec3(1.0, 0.28, 0.02), vec3(1.0, 0.82, 0.32), smoothstep(0.35, 0.95, burn));
-          float alpha = burn * uIntensity * 0.82;
-          if (alpha < 0.01) discard;
-          gl_FragColor = vec4(col * 1.25, alpha);
-        }
-      `,
-    });
-    const burnShell = new THREE.Mesh(
-      roughenGeometry(new THREE.DodecahedronGeometry(0.215, 2), 0.028, 0.024, 0.028),
-      burnShellMat
-    );
-    burnShell.scale.set(1.08, 1.42, 1.05);
-    burnShell.position.set(0, 0.10, 0);
-    torchProp.add(burnShell);
-
-    // Chamas volumétricas envolvendo a ponta inteira do trapo (frente, lados e topo — nunca escondidas atrás!)
-    const flameGroup = new THREE.Group();
-    group.add(flameGroup);
-
-    const flameMats = [];
-    const flameMeshes = [];
-    const flameGeom = new THREE.PlaneGeometry(0.56, 0.92, 4, 8);
-    // Base da chama desce abaixo do centro do trapo para abraçar toda a ponta em chamas!
-    flameGeom.translate(0, 0.28, 0);
-
-    for (let i = 0; i < 3; i++) {
-      const fm = global.PlagueEnv.createFlameMaterial(11.3 + i * 2.41);
-      flameMats.push(fm);
-      const mesh = new THREE.Mesh(flameGeom, fm);
-      mesh.rotation.y = (i / 3) * Math.PI + 0.35;
-      flameGroup.add(mesh);
-      flameMeshes.push(mesh);
-    }
-
-    // Língua de fogo frontal sutil voltada para a câmera (garante que o fogo abrace a frente do trapo!)
-    const frontFlameMat = global.PlagueEnv.createFlameMaterial(19.7);
-    flameMats.push(frontFlameMat);
-    const frontFlame = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.78, 4, 8).translate(0, 0.24, 0), frontFlameMat);
-    frontFlame.position.set(0.08, -0.04, 0.12);
-    frontFlame.rotation.y = 0.56;
-    flameGroup.add(frontFlame);
-    flameMeshes.push(frontFlame);
-
-    // Núcleo de brasa discreto no centro da chama
-    const tipMat = new THREE.MeshBasicMaterial({
-      color: 0xffa038,
-      transparent: true,
-      opacity: 0.75,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
-    const tipMesh = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), tipMat);
-    tipMesh.position.set(0, 0.04, 0);
-    flameGroup.add(tipMesh);
-
-    // Brilho suave de calor no chão sob a tocha
-    const groundGlowMat = new THREE.MeshBasicMaterial({
-      map: glowTex,
-      color: 0xff6b22,
-      transparent: true,
-      opacity: 0.0,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
-    const groundGlow = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 3.2), groundGlowMat);
-    groundGlow.rotation.x = -Math.PI / 2;
-    groundGlow.position.y = 0.025;
-    group.add(groundGlow);
-
-    // Halo de brilho envolvendo a ponta da tocha
-    const glowMat = new THREE.SpriteMaterial({
-      map: glowTex,
-      color: 0xff9442,
-      transparent: true,
-      opacity: 0.0,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
-    const glowSprite = new THREE.Sprite(glowMat);
-    glowSprite.scale.set(2.2, 2.2, 1);
-    group.add(glowSprite);
-
-    const tipLocalInGroup = new THREE.Vector3();
-    const tipWorldPos = new THREE.Vector3();
-
-    // Luz principal da tocha (dourado-claro natural de fogo, sem tingir a pedra de marrom-terra)
-    const light = new THREE.PointLight(0xffc982, 0, 22, 1.50);
-    light.position.set(0, 1.85, 0);
-    scene.add(light);
-
-    // Luz de flash da pederneira (separada para responder em 1 clique mesmo apagada)
+    // Luz de flash da pederneira (compartilhada)
     const flintLight = new THREE.PointLight(0xffcb6b, 0, 12, 1.7);
     flintLight.position.set(0, 0.9, 0);
     scene.add(flintLight);
 
-    // Pool de partículas para faíscas de pederneira + rastro da tocha
-    const MAX_SPARKS = 140;
+    // Pool de partículas para faíscas de pederneira + brasas das 3 tochas
+    const MAX_SPARKS = 220;
     const positions = new Float32Array(MAX_SPARKS * 3);
     const velocities = new Float32Array(MAX_SPARKS * 3);
     const ages = new Float32Array(MAX_SPARKS);
     const maxAges = new Float32Array(MAX_SPARKS);
     const sizes = new Float32Array(MAX_SPARKS);
-    const heats = new Float32Array(MAX_SPARKS); // 0 = laranja/brasa, 1 = faísca metálica branca-dourada
+    const heats = new Float32Array(MAX_SPARKS);
 
     for (let i = 0; i < MAX_SPARKS; i++) {
       ages[i] = 999;
@@ -493,7 +371,6 @@
     scene.add(sparkPoints);
 
     let sparkCursor = 0;
-
     function spawnSpark(x, y, z, vx, vy, vz, lifetime, size, heat) {
       const idx = sparkCursor;
       sparkCursor = (sparkCursor + 1) % MAX_SPARKS;
@@ -510,118 +387,306 @@
       heats[idx] = heat;
     }
 
-    const state = {
-      targetPos: new THREE.Vector3(3.8, 0, 1.2),
-      pos: new THREE.Vector3(3.8, 0, 1.2),
-      prevPos: new THREE.Vector3(3.8, 0, 1.2),
-      hasPointer: false,
-      // Mão começa vazia: o usuário precisa clicar na pilha de tochas ao lado do braseiro para pegar uma!
-      holding: false,
-      life: 0.0,
-      lit: false,
-      durationVariance: 45, // % de variação (+/-) da duração a cada acendimento
-      currentDurationFactor: 1.0,
-      currentDurationSec: 22.0,
-      intensity: 0.0,
-      flintFlash: 0.0,
-      flintPos: new THREE.Vector3(3.8, 0, 1.2),
-      lastClickTime: -10,
-      lastClickPos: new THREE.Vector2(0, 0),
-      emberAccum: 0,
-      light,
-      flintLight,
-      group,
-      barkTex,
-      clothTex,
-      roughenGeometry,
-      createTorchModel,
+    // =========================================================================
+    // 3 TOCHAS REAIS E PERSISTENTES DISPOSTAS AO REDOR DO BRASEIRO (SEM PILHA!)
+    // =========================================================================
+    const initialSpawns = [
+      { x: bx - 1.55, z: bz + 1.80, rotY: 0.65 },   // frente-esquerda do braseiro
+      { x: bx - 2.15, z: bz - 0.35, rotY: 1.95 },   // esquerda do braseiro
+      { x: bx + 0.50, z: bz + 2.20, rotY: -0.55 },  // frente-direita do braseiro (livre do cavalete de carne)
+    ];
 
-      pickUp(x, z, startLit) {
-        this.holding = true;
-        if (typeof x === 'number' && typeof z === 'number') {
-          this.targetPos.set(x, 0, z);
-          this.pos.set(x, 0, z);
-        }
-        if (startLit) {
-          this.ignite(this.pos.x, this.pos.z);
-        } else {
-          this.lit = false;
-          this.life = 0;
-        }
-      },
+    const torches = [];
+    for (let id = 0; id < 3; id++) {
+      const sp = initialSpawns[id];
+      const group = new THREE.Group();
+      scene.add(group);
 
-      putAway() {
-        this.holding = false;
-        this.lit = false;
-        this.life = 0;
-        this.intensity = 0;
-      },
+      const clothMat = new THREE.MeshStandardMaterial({
+        color: 0xb4a48c,
+        map: clothTex.map,
+        bumpMap: clothTex.bumpMap,
+        bumpScale: 0.065,
+        roughness: 0.97,
+        metalness: 0.0,
+        emissive: new THREE.Color(0x2e1206),
+        emissiveIntensity: 0.0,
+      });
 
-      // Quando a tocha apaga e os ratos a alcançam, ela cai no chão e é perdida!
-      dropAndLoseTorch() {
-        if (!this.holding) return;
-        this.holding = false;
-        this.lit = false;
-        this.life = 0;
-        this.intensity = 0;
+      const torchProp = new THREE.Group();
+      torchProp.scale.set(0.96, 0.92, 0.96);
+      group.add(torchProp);
+      torchProp.add(createTorchModel(clothMat));
 
-        const dtObj = droppedTorches[droppedCursor];
-        droppedCursor = (droppedCursor + 1) % MAX_DROPPED;
-        dtObj.active = true;
-        dtObj.landed = false;
-        dtObj.age = 0;
-        dtObj.mesh.visible = true;
-        dtObj.mesh.position.set(this.pos.x, 0.68, this.pos.z);
-        dtObj.mesh.rotation.copy(torchProp.rotation);
-        const kickAng = Math.random() * Math.PI * 2;
-        dtObj.vx = Math.cos(kickAng) * (1.2 + Math.random() * 1.1);
-        dtObj.vy = 1.1 + Math.random() * 0.8;
-        dtObj.vz = Math.sin(kickAng) * (1.2 + Math.random() * 1.1);
-        dtObj.rxVel = (Math.random() - 0.5) * 6.0;
-        dtObj.rzVel = (Math.random() - 0.5) * 6.0;
-      },
+      const tipAnchor = new THREE.Object3D();
+      tipAnchor.position.set(0, 0.14, 0);
+      torchProp.add(tipAnchor);
 
-      setPixelRatio(dpr) {
-        sparkMat.uniforms.uPixelRatio.value = dpr;
-      },
+      const burnShellMat = createBurnShellMaterial();
+      const burnShell = new THREE.Mesh(burnShellGeom, burnShellMat);
+      burnShell.scale.set(1.08, 1.42, 1.05);
+      burnShell.position.set(0, 0.10, 0);
+      burnShell.visible = false;
+      torchProp.add(burnShell);
 
-      setTarget(x, z) {
-        this.targetPos.set(x, 0, z);
-        this.hasPointer = true;
-      },
+      const flameGroup = new THREE.Group();
+      flameGroup.visible = false;
+      group.add(flameGroup);
 
-      ignite(x, z) {
-        if (typeof x === 'number' && typeof z === 'number') {
-          this.targetPos.set(x, 0, z);
-          this.pos.set(x, 0, z);
-          this.flintPos.set(x, 0, z);
-        }
-        this.lit = true;
-        this.life = 1.0;
-        const spread = Math.max(0, Math.min(0.75, (this.durationVariance || 0) / 100));
-        this.currentDurationFactor = Math.max(0.3, 1.0 + (Math.random() * 2.0 - 1.0) * spread);
-        this.flintFlash = Math.max(this.flintFlash, 1.0);
-        // Explosão forte de faíscas da pederneira saindo da ponta do pano enrolado
-        for (let i = 0; i < 42; i++) {
+      const flameMats = [];
+      const flameMeshes = [];
+      for (let i = 0; i < 3; i++) {
+        const fm = global.PlagueEnv.createFlameMaterial(11.3 + id * 7.1 + i * 2.41);
+        flameMats.push(fm);
+        const mesh = new THREE.Mesh(flameGeom, fm);
+        mesh.rotation.y = (i / 3) * Math.PI + 0.35;
+        flameGroup.add(mesh);
+        flameMeshes.push(mesh);
+      }
+      const frontFlameMat = global.PlagueEnv.createFlameMaterial(19.7 + id * 5.3);
+      flameMats.push(frontFlameMat);
+      const frontFlame = new THREE.Mesh(frontFlameGeom, frontFlameMat);
+      frontFlame.position.set(0.08, -0.04, 0.12);
+      frontFlame.rotation.y = 0.56;
+      flameGroup.add(frontFlame);
+      flameMeshes.push(frontFlame);
+
+      const tipMat = new THREE.MeshBasicMaterial({
+        color: 0xffa038,
+        transparent: true,
+        opacity: 0.0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const tipMesh = new THREE.Mesh(tipGeom, tipMat);
+      tipMesh.position.set(0, 0.04, 0);
+      flameGroup.add(tipMesh);
+
+      const groundGlowMat = new THREE.MeshBasicMaterial({
+        map: glowTex,
+        color: 0xff6b22,
+        transparent: true,
+        opacity: 0.0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const groundGlow = new THREE.Mesh(groundGlowGeom, groundGlowMat);
+      groundGlow.rotation.x = -Math.PI / 2;
+      groundGlow.position.y = 0.025;
+      groundGlow.visible = false;
+      group.add(groundGlow);
+
+      const glowMat = new THREE.SpriteMaterial({
+        map: glowTex,
+        color: 0xff9442,
+        transparent: true,
+        opacity: 0.0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const glowSprite = new THREE.Sprite(glowMat);
+      glowSprite.scale.set(2.2, 2.2, 1);
+      glowSprite.visible = false;
+      group.add(glowSprite);
+
+      const light = new THREE.PointLight(0xffc982, 0, 22, 1.50);
+      light.position.set(sp.x, 0.6, sp.z);
+      scene.add(light);
+
+      torches.push({
+        id,
+        group,
+        torchProp,
+        clothMat,
+        tipAnchor,
+        burnShell,
+        burnShellMat,
+        flameGroup,
+        flameMats,
+        flameMeshes,
+        tipMesh,
+        tipMat,
+        groundGlow,
+        groundGlowMat,
+        glowSprite,
+        glowMat,
+        light,
+
+        // Estado físico e de combustão
+        location: 'ground', // 'ground' | 'left' | 'right' | 'thrown'
+        burnState: 'out',   // 'burning' | 'dying' | 'out'
+        pos: new THREE.Vector3(sp.x, 0.11, sp.z),
+        prevPos: new THREE.Vector3(sp.x, 0.11, sp.z),
+        vel: new THREE.Vector3(0, 0, 0),
+        groundRotY: sp.rotY,
+        rxVel: 0,
+        rzVel: 0,
+
+        burnTimer: 0,
+        burnDuration: 16,
+        dyingTimer: 0,
+        dyingDuration: 5.5,
+        windStress: 0,
+        intensity: 0,
+        emberAccum: 0,
+        tipWorldPos: new THREE.Vector3(sp.x, 0.25, sp.z),
+        tipLocalInGroup: new THREE.Vector3(0, 0.25, 0),
+      });
+    }
+
+    let baseBurnDuration = 22;
+    let durationVariancePct = 45;
+    let baseDyingDuration = 5.5;
+
+    function rollRandomRange(baseVal, variancePct, minVal) {
+      const spread = Math.max(0, Math.min(0.75, variancePct / 100));
+      const factor = Math.max(0.28, 1.0 + (Math.random() * 2.0 - 1.0) * spread);
+      return Math.max(minVal, baseVal * factor);
+    }
+
+    function igniteTorch(t, withSparks) {
+      if (!t) return;
+      t.burnState = 'burning';
+      t.burnDuration = rollRandomRange(baseBurnDuration, durationVariancePct, 5.0);
+      t.burnTimer = t.burnDuration;
+      // Tempo da fase "apagando" também é sorteado independentemente!
+      t.dyingDuration = rollRandomRange(baseDyingDuration, Math.min(70, durationVariancePct + 10), 2.2);
+      t.dyingTimer = t.dyingDuration;
+      t.windStress = 0;
+
+      if (withSparks) {
+        state.flintFlash = Math.max(state.flintFlash, 1.0);
+        state.flintPos.copy(t.pos);
+        for (let i = 0; i < 38; i++) {
           const ang = Math.random() * Math.PI * 2;
-          const spd = 1.6 + Math.random() * 4.8;
+          const spd = 1.6 + Math.random() * 4.6;
           spawnSpark(
-            this.pos.x + (Math.random() - 0.5) * 0.16,
-            1.22 + Math.random() * 0.18,
-            this.pos.z + (Math.random() - 0.5) * 0.16,
+            t.tipWorldPos.x + (Math.random() - 0.5) * 0.16,
+            Math.max(0.28, t.tipWorldPos.y),
+            t.tipWorldPos.z + (Math.random() - 0.5) * 0.16,
             Math.cos(ang) * spd,
-            2.2 + Math.random() * 4.4,
+            2.0 + Math.random() * 4.2,
             Math.sin(ang) * spd,
             0.35 + Math.random() * 0.55,
             4.5 + Math.random() * 4.0,
             0.95
           );
         }
+      }
+    }
+
+    function extinguishTorch(t, byWind) {
+      if (!t || t.burnState === 'out') return;
+      t.burnState = 'out';
+      t.burnTimer = 0;
+      t.dyingTimer = 0;
+      t.windStress = 0;
+      const count = byWind ? 18 : 10;
+      for (let i = 0; i < count; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const spd = byWind ? (1.2 + Math.random() * 2.4) : (0.4 + Math.random() * 0.9);
+        spawnSpark(
+          t.tipWorldPos.x,
+          Math.max(0.22, t.tipWorldPos.y),
+          t.tipWorldPos.z,
+          Math.cos(ang) * spd,
+          0.9 + Math.random() * 1.8,
+          Math.sin(ang) * spd,
+          0.35 + Math.random() * 0.45,
+          2.8 + Math.random() * 2.2,
+          0.18
+        );
+      }
+    }
+
+    const state = {
+      torches,
+      cursorPos: new THREE.Vector3(0, 0, 0),
+      hasPointer: false,
+      flintFlash: 0.0,
+      flintPos: new THREE.Vector3(0, 0, 0),
+      flintLight,
+      lastFlintClickTime: -10,
+      lastFlintClickPos: new THREE.Vector2(0, 0),
+      barkTex,
+      clothTex,
+      roughenGeometry,
+      createTorchModel,
+      igniteTorch,
+      extinguishTorch,
+
+      setPixelRatio(dpr) {
+        sparkMat.uniforms.uPixelRatio.value = dpr;
       },
 
-      strikeFlintFail(x, z, strongFail) {
+      setCursorTarget(x, z) {
+        this.cursorPos.set(x, 0, z);
+        this.hasPointer = true;
+      },
+
+      getHeldTorch(hand) {
+        for (let i = 0; i < torches.length; i++) {
+          if (torches[i].location === hand) return torches[i];
+        }
+        return null;
+      },
+
+      getAnyHeldTorch() {
+        for (let i = 0; i < torches.length; i++) {
+          if (torches[i].location === 'left' || torches[i].location === 'right') return torches[i];
+        }
+        return null;
+      },
+
+      hitTestGroundTorch(worldX, worldZ) {
+        let best = null;
+        let bestDist = 1.08;
+        for (let i = 0; i < torches.length; i++) {
+          const t = torches[i];
+          if (t.location !== 'ground') continue;
+          const d = Math.hypot(worldX - t.pos.x, worldZ - t.pos.z);
+          if (d < bestDist) {
+            bestDist = d;
+            best = t;
+          }
+        }
+        return best;
+      },
+
+      pickUpTorch(t, hand) {
+        if (!t || (hand !== 'left' && hand !== 'right')) return false;
+        t.location = hand;
+        t.vel.set(0, 0, 0);
+        t.windStress = 0;
+        t.pos.y = 0.72;
+        return true;
+      },
+
+      // Soltar no lugar ou arremessar na direção/velocidade do arraste (mantém o estado acesa/apagando/apagada!)
+      releaseTorch(t, vx, vy, vz) {
+        if (!t) return;
+        t.location = 'thrown';
+        t.vel.set(vx || 0, vy !== undefined ? vy : 0.6, vz || 0);
+        t.rxVel = (Math.random() - 0.5) * 3.5;
+        t.rzVel = (Math.random() - 0.5) * 3.5;
+        t.windStress = 0;
+      },
+
+      // Quando uma tocha apagada na mão encosta nos ratos, ela cai no chão e fica lá até ser buscada!
+      knockOutOfHand(t) {
+        if (!t || (t.location !== 'left' && t.location !== 'right')) return false;
+        const kickAng = Math.random() * Math.PI * 2;
+        const spd = 1.1 + Math.random() * 1.0;
+        t.location = 'thrown';
+        t.vel.set(Math.cos(kickAng) * spd, 1.05 + Math.random() * 0.65, Math.sin(kickAng) * spd);
+        t.rxVel = (Math.random() - 0.5) * 6.0;
+        t.rzVel = (Math.random() - 0.5) * 6.0;
+        t.windStress = 0;
+        return true;
+      },
+
+      emitFlintSparks(x, y, z, strongFail) {
         this.flintPos.set(x, 0, z);
-        // 1 clique: faisquinha curta; 2 cliques falho: rajada um pouco maior mas não acende!
         this.flintFlash = Math.max(this.flintFlash, strongFail ? 0.72 : 0.42);
         const count = strongFail ? 26 : 12;
         const dirAngle = Math.random() * Math.PI * 2;
@@ -630,7 +695,7 @@
           const spd = (strongFail ? 2.0 : 1.5) + Math.random() * 3.8;
           spawnSpark(
             x + (Math.random() - 0.5) * 0.12,
-            0.88 + Math.random() * 0.14,
+            Math.max(0.4, y),
             z + (Math.random() - 0.5) * 0.12,
             Math.cos(spread) * spd,
             1.4 + Math.random() * 2.8,
@@ -642,223 +707,252 @@
         }
       },
 
-      handlePointerDown(worldX, worldZ, clientX, clientY, nowSec) {
-        if (!this.holding) return;
-        this.targetPos.set(worldX, 0, worldZ);
-        this.hasPointer = true;
+      // Pederneira: SÓ pode ser acionada quando a outra mão está livre!
+      // E SÓ pode reacender a tocha quando ela está no estado 'dying' (apagando).
+      // Tocha 'out' (apagada) NUNCA acende na pederneira — precisa voltar ao braseiro!
+      handleFlintClick(targetTorch, clientX, clientY, nowSec) {
+        if (!targetTorch) return;
+        const fx = targetTorch.tipWorldPos.x;
+        const fy = targetTorch.tipWorldPos.y;
+        const fz = targetTorch.tipWorldPos.z;
 
-        const dtClick = nowSec - this.lastClickTime;
-        const distPx = Math.hypot(clientX - this.lastClickPos.x, clientY - this.lastClickPos.y);
+        const dtClick = nowSec - this.lastFlintClickTime;
+        const distPx = Math.hypot(clientX - this.lastFlintClickPos.x, clientY - this.lastFlintClickPos.y);
 
-        // Dois cliques rápidos: tem CHANCE (~58%) de acender a tocha ou falhar!
-        if (dtClick > 0.03 && dtClick <= 0.45 && distPx <= 72) {
-          if (this.lit || Math.random() < 0.58) {
-            this.ignite(worldX, worldZ);
-          } else {
-            this.strikeFlintFail(worldX, worldZ, true);
-          }
-          this.lastClickTime = -10;
-        } else {
-          // Um clique: sai apenas uma faisquinha da pederneira
-          this.strikeFlintFail(worldX, worldZ, false);
-          this.lastClickTime = nowSec;
-          this.lastClickPos.set(clientX, clientY);
-        }
-      },
-
-      extinguish() {
-        if (!this.lit) return;
-        this.lit = false;
-        this.life = 0;
-        // Últimas brasas apagando
-        for (let i = 0; i < 10; i++) {
-          const ang = Math.random() * Math.PI * 2;
-          spawnSpark(
-            this.pos.x,
-            0.75,
-            this.pos.z,
-            Math.cos(ang) * (0.4 + Math.random() * 0.9),
-            1.0 + Math.random() * 1.6,
-            Math.sin(ang) * (0.4 + Math.random() * 0.9),
-            0.4 + Math.random() * 0.4,
-            3.0 + Math.random() * 2.0,
-            0.15
-          );
-        }
-      },
-
-      update(dt, time, params, brazierPos) {
-        this.prevPos.copy(this.pos);
-        const followLerp = 1.0 - Math.exp(-16.0 * dt);
-        this.pos.lerp(this.targetPos, followLerp);
-
-        const moveSpeed = this.pos.distanceTo(this.prevPos) / Math.max(0.001, dt);
-
-        const isHoldingTorch = this.holding && params.interactiveMouse;
-
-        // Passar pelo braseiro com a tocha na mão acende/reabastece a tocha
-        if (isHoldingTorch && params.relightAtBrazier && this.hasPointer) {
-          const dBrazier = Math.hypot(this.pos.x - brazierPos.x, this.pos.z - brazierPos.z);
-          if (dBrazier < 1.85) {
-            if (!this.lit) {
-              this.ignite(this.pos.x, this.pos.z);
+        if (dtClick > 0.03 && dtClick <= 0.45 && distPx <= 80) {
+          // 2 cliques rápidos: só tenta acender se estiver APAGANDO ('dying')!
+          if (targetTorch.burnState === 'dying') {
+            if (Math.random() < 0.58) {
+              igniteTorch(targetTorch, true);
             } else {
-              this.life = Math.min(1.0, this.life + dt * 0.9);
+              this.emitFlintSparks(fx, fy, fz, true);
             }
+          } else {
+            // Se já está apagada ('out') ou firme ('burning'), solta faísca mas não acende!
+            this.emitFlintSparks(fx, fy, fz, targetTorch.burnState === 'out');
           }
+          this.lastFlintClickTime = -10;
+        } else {
+          // 1 clique: sempre solta apenas uma faisquinha curta
+          this.emitFlintSparks(fx, fy, fz, false);
+          this.lastFlintClickTime = nowSec;
+          this.lastFlintClickPos.set(clientX, clientY);
         }
+      },
 
-        // Sincroniza o range de variação configurado para os próximos acendimentos
-        if (typeof params.torchDurationVariance === 'number') {
-          this.durationVariance = Math.max(0, Math.min(75, params.torchDurationVariance));
-        }
+      update(dt, time, params, bPos, handsBusyCount) {
+        baseBurnDuration = Math.max(6, params.torchDuration || 22);
+        durationVariancePct = typeof params.torchDurationVariance === 'number' ? params.torchDurationVariance : 45;
+        baseDyingDuration = Math.max(2.5, baseBurnDuration * 0.26);
 
-        // A tocha se apaga gradualmente com o tempo (duração variável dentro do range sorteado ao acender)
-        if (this.holding && this.lit) {
-          const baseDuration = Math.max(6, params.torchDuration || 22);
-          const duration = Math.max(4, baseDuration * this.currentDurationFactor);
-          this.currentDurationSec = duration;
-          this.life -= dt / duration;
-          if (this.life <= 0) {
-            this.extinguish();
-          }
-        }
+        const rScale = params.torchRadiusScale || 1.0;
+        const followLerp = 1.0 - Math.exp(-15.0 * dt);
+        const MAX_SAFE_SPEED = 9.2; // limite de velocidade antes do vento começar a apagar a chama
 
-        // Decaimento rápido do flash da pederneira
         if (this.flintFlash > 0) {
           this.flintFlash = Math.max(0, this.flintFlash - dt * 4.8);
         }
 
-        // Cálculo da intensidade visual da tocha (somente quando está segurando e acesa)
-        let visualStrength = 0;
-        if (isHoldingTorch && this.lit) {
-          const dyingPhase = this.life < 0.35 ? this.life / 0.35 : 1.0;
-          const sputter =
-            this.life < 0.35
-              ? 0.55 + 0.45 * Math.sin(time * 24.0 + Math.sin(time * 9.0) * 3.0)
-              : 1.0;
-          const flicker =
-            1.0 +
-            Math.sin(time * 9.7 + 0.5) * 0.07 +
-            Math.sin(time * 18.3 + 2.1) * 0.04;
+        const twoItems = (handsBusyCount || 0) >= 2;
+        const handSideOffset = twoItems ? 0.58 : 0.28;
 
-          visualStrength = Math.pow(dyingPhase, 0.72) * sputter * flicker;
-          visualStrength = Math.max(0.0, Math.min(1.25, visualStrength));
-        }
+        for (let i = 0; i < torches.length; i++) {
+          const t = torches[i];
+          t.prevPos.copy(t.pos);
 
-        this.intensity = visualStrength;
+          const isHeld = (t.location === 'left' || t.location === 'right') && params.interactiveMouse;
+          let moveSpeed = 0;
 
-        // Atualiza posição e balanço inercial da tocha improvisada 3D
-        group.position.set(this.pos.x, 0, this.pos.z);
-        group.visible = isHoldingTorch;
+          if (isHeld) {
+            const sideSign = t.location === 'left' ? -1 : 1;
+            const targetX = this.cursorPos.x + sideSign * handSideOffset;
+            const targetZ = this.cursorPos.z - sideSign * (twoItems ? 0.14 : 0.06);
+            t.pos.x += (targetX - t.pos.x) * followLerp;
+            t.pos.z += (targetZ - t.pos.z) * followLerp;
+            t.pos.y += (0.72 - t.pos.y) * followLerp;
 
-        // Atualiza física das tochas caídas no chão (perdidas quando os ratos alcançam a tocha apagada)
-        for (let i = 0; i < MAX_DROPPED; i++) {
-          const d = droppedTorches[i];
-          if (!d.active) continue;
-          d.age += dt;
-          if (!d.landed) {
-            d.vy -= 14.5 * dt;
-            d.mesh.position.x += d.vx * dt;
-            d.mesh.position.y += d.vy * dt;
-            d.mesh.position.z += d.vz * dt;
-            d.mesh.rotation.x += d.rxVel * dt;
-            d.mesh.rotation.z += d.rzVel * dt;
-            if (d.mesh.position.y <= 0.12) {
-              d.mesh.position.y = 0.12;
-              if (Math.abs(d.vy) > 2.0) {
-                d.vy = Math.abs(d.vy) * 0.25;
-                d.vx *= 0.55;
-                d.vz *= 0.55;
+            const vxM = (t.pos.x - t.prevPos.x) / Math.max(0.001, dt);
+            const vzM = (t.pos.z - t.prevPos.z) / Math.max(0.001, dt);
+            moveSpeed = Math.hypot(vxM, vzM);
+
+            // Movimento muito rápido apaga o fogo pelo vento!
+            if (t.burnState !== 'out') {
+              if (moveSpeed > 23.0) {
+                extinguishTorch(t, true);
+              } else if (moveSpeed > MAX_SAFE_SPEED) {
+                t.windStress += dt * (moveSpeed - MAX_SAFE_SPEED) * 0.30;
+                if (t.windStress >= 1.0) {
+                  extinguishTorch(t, true);
+                }
               } else {
-                d.landed = true;
-                d.mesh.rotation.x = Math.PI / 2;
+                t.windStress = Math.max(0, t.windStress - dt * 1.45);
               }
             }
-          } else if (d.age > 7.5) {
-            d.mesh.position.y -= dt * 0.18;
-            if (d.mesh.position.y < -0.25) {
-              d.active = false;
-              d.mesh.visible = false;
+
+            // Passar no braseiro acende/reabastece a tocha (única forma de acender tocha apagada!)
+            if (params.relightAtBrazier && bPos) {
+              const dBrazier = Math.hypot(t.pos.x - bPos.x, t.pos.z - bPos.z);
+              if (dBrazier < 1.95) {
+                if (t.burnState !== 'burning' || t.burnTimer < t.burnDuration * 0.75) {
+                  igniteTorch(t, t.burnState === 'out');
+                }
+              }
+            }
+
+            // Pose inclinada na mão esquerda ou direita com balanço inercial
+            const baseRoll = t.location === 'left' ? 1.04 : -1.04;
+            t.torchProp.position.set(0, 0, 0);
+            t.torchProp.rotation.set(
+              0.44 + Math.max(-0.26, Math.min(0.26, vzM * 0.018)),
+              t.location === 'left' ? 0.25 : -0.25,
+              baseRoll + Math.max(-0.28, Math.min(0.28, -vxM * 0.018))
+            );
+          } else if (t.location === 'thrown') {
+            // Física parabólica ao soltar, arremessar ou cair dos ratos
+            t.vel.y -= 15.0 * dt;
+            t.pos.x += t.vel.x * dt;
+            t.pos.y += t.vel.y * dt;
+            t.pos.z += t.vel.z * dt;
+            t.torchProp.rotation.x += t.rxVel * dt;
+            t.torchProp.rotation.z += t.rzVel * dt;
+
+            // Limites suaves da arena para a tocha nunca sair fora da tela
+            t.pos.x = Math.max(-16.5, Math.min(16.5, t.pos.x));
+            t.pos.z = Math.max(-11.5, Math.min(11.5, t.pos.z));
+
+            if (t.pos.y <= 0.11) {
+              t.pos.y = 0.11;
+              if (Math.abs(t.vel.y) > 1.8) {
+                t.vel.y = Math.abs(t.vel.y) * 0.24;
+                t.vel.x *= 0.52;
+                t.vel.z *= 0.52;
+              } else {
+                t.location = 'ground';
+                t.groundRotY = Math.atan2(t.vel.x || Math.cos(t.id * 2.1), t.vel.z || Math.sin(t.id * 2.1));
+                t.vel.set(0, 0, 0);
+              }
+            }
+          } else {
+            // Pousada no chão (pode estar acesa, apagando ou apagada!)
+            t.pos.y = 0.11;
+            t.torchProp.position.set(0, 0, 0);
+            t.torchProp.rotation.set(Math.PI / 2 - 0.06, t.groundRotY, 0.12);
+          }
+
+          // Evolução da combustão (vale tanto na mão quanto deixada acesa no chão!)
+          if (t.burnState === 'burning') {
+            t.burnTimer -= dt;
+            if (t.burnTimer <= 0) {
+              t.burnState = 'dying';
+              t.burnTimer = 0;
+            }
+          } else if (t.burnState === 'dying') {
+            t.dyingTimer -= dt;
+            if (t.dyingTimer <= 0) {
+              extinguishTorch(t, false);
+            }
+          }
+
+          // Intensidade visual da chama (dá leitura clara entre 'burning' firme, 'dying' falhando e 'out')
+          let visualStrength = 0;
+          if (t.burnState === 'burning') {
+            const flicker = 1.0 + Math.sin(time * 9.7 + t.id * 2.1) * 0.07 + Math.sin(time * 18.3 + t.id * 4.3) * 0.04;
+            const windDim = 1.0 - t.windStress * 0.52;
+            visualStrength = Math.max(0.25, Math.min(1.25, flicker * windDim));
+          } else if (t.burnState === 'dying') {
+            const dyingRatio = Math.max(0.05, t.dyingTimer / Math.max(0.1, t.dyingDuration));
+            // Engasgos nítidos para o jogador perceber visualmente que está apagando e precisa usar a pederneira!
+            const sputter = 0.34 + 0.66 * Math.pow(0.5 + 0.5 * Math.sin(time * 22.0 + Math.sin(time * 7.5 + t.id) * 3.4), 1.4);
+            const windDim = 1.0 - t.windStress * 0.55;
+            visualStrength = Math.max(0.08, Math.min(0.68, (0.28 + 0.42 * dyingRatio) * sputter * windDim));
+          }
+
+          t.intensity = visualStrength;
+          t.group.position.copy(t.pos);
+
+          t.clothMat.emissiveIntensity =
+            t.burnState === 'out'
+              ? 0.0
+              : (t.burnState === 'dying' ? 0.05 + visualStrength * 0.16 : 0.04 + visualStrength * 0.14);
+
+          // Posição exata da ponta do trapo no mundo
+          t.group.updateMatrixWorld(true);
+          t.tipAnchor.getWorldPosition(t.tipWorldPos);
+          t.tipLocalInGroup.copy(t.tipWorldPos).sub(t.group.position);
+
+          t.burnShell.visible = visualStrength > 0.02;
+          t.burnShellMat.uniforms.uTime.value = time;
+          t.burnShellMat.uniforms.uIntensity.value = Math.min(1.0, visualStrength);
+
+          const flameScale = 0.22 + visualStrength * 0.86;
+          t.flameGroup.position.copy(t.tipLocalInGroup);
+          t.flameGroup.visible = visualStrength > 0.01;
+
+          // Quando há vento (movimento rápido), a chama deita na direção oposta ao movimento como aviso!
+          const leanX = isHeld ? Math.max(-0.55, Math.min(0.55, -(t.pos.x - t.prevPos.x) / Math.max(0.001, dt) * 0.045)) : 0;
+          const leanZ = isHeld ? Math.max(-0.55, Math.min(0.55, -(t.pos.z - t.prevPos.z) / Math.max(0.001, dt) * 0.045)) : 0;
+          t.flameGroup.rotation.set(leanZ, 0, -leanX);
+
+          for (let f = 0; f < t.flameMats.length; f++) {
+            t.flameMats[f].uniforms.uTime.value = time;
+            t.flameMats[f].uniforms.uIntensity.value = Math.min(1.0, visualStrength);
+            t.flameMeshes[f].scale.set(flameScale, flameScale, flameScale);
+          }
+
+          const tipScale = 0.35 + 0.65 * Math.min(1.0, visualStrength);
+          t.tipMesh.scale.set(tipScale, tipScale, tipScale);
+          t.tipMat.opacity = Math.min(0.75, visualStrength * 0.75);
+
+          t.glowSprite.visible = visualStrength > 0.01;
+          t.glowSprite.position.set(t.tipLocalInGroup.x, t.tipLocalInGroup.y + 0.16, t.tipLocalInGroup.z);
+          t.glowSprite.scale.set(2.2 * flameScale, 2.2 * flameScale, 1);
+          t.glowMat.opacity = visualStrength * 0.30;
+
+          t.groundGlow.visible = visualStrength > 0.01;
+          t.groundGlow.position.set(t.tipLocalInGroup.x, 0.025 - t.pos.y + 0.01, t.tipLocalInGroup.z);
+          t.groundGlow.scale.set(flameScale, flameScale, 1);
+          t.groundGlowMat.opacity = visualStrength * 0.16;
+
+          // Luz individual de cada tocha acesa (funciona na mão e também deixada no chão!)
+          const lightY = isHeld ? 1.72 : 0.72;
+          t.light.position.set(
+            t.tipWorldPos.x + Math.sin(time * 8.1 + t.id) * 0.05,
+            lightY,
+            t.tipWorldPos.z + Math.cos(time * 7.4 + t.id) * 0.05
+          );
+          t.light.intensity = visualStrength * 27.0 * (0.82 + 0.18 * rScale);
+          t.light.distance = (18.0 * rScale) * (0.45 + 0.55 * Math.min(1.0, visualStrength));
+
+          // Emissão de brasas (aumenta bastante quando está no limite do vento ou na fase 'dying')
+          if (visualStrength > 0.05) {
+            const windBoost = t.windStress * 22.0;
+            const dyingBoost = t.burnState === 'dying' ? 6.0 : 0.0;
+            t.emberAccum += dt * (6.0 + Math.min(26, moveSpeed * 2.0) + windBoost + dyingBoost) * Math.max(0.35, visualStrength);
+            while (t.emberAccum >= 1.0) {
+              t.emberAccum -= 1.0;
+              const ang = Math.random() * Math.PI * 2;
+              const spd = 0.25 + Math.random() * 0.8 + t.windStress * 1.4;
+              spawnSpark(
+                t.tipWorldPos.x + (Math.random() - 0.5) * 0.14,
+                Math.max(0.22, t.tipWorldPos.y + Math.random() * 0.14),
+                t.tipWorldPos.z + (Math.random() - 0.5) * 0.14,
+                Math.cos(ang) * spd,
+                1.0 + Math.random() * 1.9,
+                Math.sin(ang) * spd,
+                0.32 + Math.random() * 0.50,
+                2.5 + Math.random() * 2.5,
+                t.burnState === 'dying' ? 0.15 : 0.28
+              );
             }
           }
         }
-
-        const vxMove = (this.pos.x - this.prevPos.x) / Math.max(0.001, dt);
-        const vzMove = (this.pos.z - this.prevPos.z) / Math.max(0.001, dt);
-        torchProp.rotation.z = 1.08 + Math.max(-0.22, Math.min(0.22, -vxMove * 0.015));
-        torchProp.rotation.x = 0.45 + Math.max(-0.20, Math.min(0.20, vzMove * 0.015));
-        clothMat.emissiveIntensity = 0.02 + visualStrength * 0.14 + this.flintFlash * 0.35;
-
-        // Atualiza posição exata da ponta do trapo para cravar chamas, halo e faíscas envolvendo o pano!
-        group.updateMatrixWorld(true);
-        tipAnchor.getWorldPosition(tipWorldPos);
-        tipLocalInGroup.copy(tipWorldPos).sub(group.position);
-
-        burnShell.visible = visualStrength > 0.02;
-        burnShellMat.uniforms.uTime.value = time;
-        burnShellMat.uniforms.uIntensity.value = Math.min(1.0, visualStrength);
-
-        const flameScale = 0.25 + visualStrength * 0.85;
-        flameGroup.position.copy(tipLocalInGroup);
-        flameGroup.visible = visualStrength > 0.01;
-
-        for (let i = 0; i < flameMats.length; i++) {
-          flameMats[i].uniforms.uTime.value = time;
-          flameMats[i].uniforms.uIntensity.value = Math.min(1.0, visualStrength);
-          flameMeshes[i].scale.set(flameScale, flameScale, flameScale);
-        }
-
-        const tipScale = 0.4 + 0.6 * Math.min(1.0, visualStrength);
-        tipMesh.scale.set(tipScale, tipScale, tipScale);
-        tipMat.opacity = Math.min(0.75, visualStrength * 0.75);
-
-        glowSprite.visible = visualStrength > 0.01;
-        glowSprite.position.set(tipLocalInGroup.x, tipLocalInGroup.y + 0.18, tipLocalInGroup.z);
-        glowSprite.scale.set(2.2 * flameScale, 2.2 * flameScale, 1);
-        glowMat.opacity = visualStrength * 0.30;
-
-        groundGlow.visible = visualStrength > 0.01;
-        groundGlow.scale.set(flameScale, flameScale, 1);
-        groundGlowMat.opacity = visualStrength * 0.16;
-
-        // Luz da tocha (sai da ponta do pano enrolado)
-        const rScale = params.torchRadiusScale || 1.0;
-        light.position.set(
-          this.pos.x + Math.sin(time * 8.1) * 0.06,
-          1.78,
-          this.pos.z + Math.cos(time * 7.4) * 0.06
-        );
-        light.intensity = visualStrength * 28.0 * (0.82 + 0.18 * rScale);
-        light.distance = (18.5 * rScale) * (0.45 + 0.55 * Math.min(1.0, visualStrength));
 
         // Luz do flash da pederneira
         flintLight.position.set(this.flintPos.x, 1.15, this.flintPos.z);
-        flintLight.intensity = isHoldingTorch ? this.flintFlash * 30.0 : 0.0;
+        flintLight.intensity = this.flintFlash * 30.0;
         flintLight.distance = 11.5;
 
-        // Emite brasas/faíscas contínuas da ponta do pano quando a tocha está acesa
-        if (visualStrength > 0.05) {
-          this.emberAccum += dt * (7.5 + Math.min(28, moveSpeed * 2.2)) * visualStrength;
-          while (this.emberAccum >= 1.0) {
-            this.emberAccum -= 1.0;
-            const ang = Math.random() * Math.PI * 2;
-            const spd = 0.25 + Math.random() * 0.8;
-            spawnSpark(
-              this.pos.x + (Math.random() - 0.5) * 0.16,
-              1.25 + Math.random() * 0.25,
-              this.pos.z + (Math.random() - 0.5) * 0.16,
-              Math.cos(ang) * spd,
-              1.1 + Math.random() * 2.0,
-              Math.sin(ang) * spd,
-              0.35 + Math.random() * 0.55,
-              2.6 + Math.random() * 2.6,
-              0.25
-            );
-          }
-        }
-
-        // Atualiza física das partículas de faíscas
+        // Atualiza física das partículas de faíscas e brasas
         const lifeAttr = sparkGeom.attributes.aLife.array;
         for (let i = 0; i < MAX_SPARKS; i++) {
           if (ages[i] >= maxAges[i]) {
@@ -866,11 +960,9 @@
             continue;
           }
           ages[i] += dt;
-          const normLife = Math.min(1.0, ages[i] / maxAges[i]);
-          lifeAttr[i] = normLife;
+          lifeAttr[i] = Math.min(1.0, ages[i] / maxAges[i]);
 
           const i3 = i * 3;
-          // Gravidade mais forte para faíscas de pederneira (heat > 0.6), flutuação para brasas
           const grav = heats[i] > 0.6 ? -11.5 : -1.2;
           velocities[i3 + 1] += grav * dt;
           velocities[i3] *= 1.0 - dt * 1.6;
@@ -880,7 +972,6 @@
           positions[i3 + 1] += velocities[i3 + 1] * dt;
           positions[i3 + 2] += velocities[i3 + 2] * dt;
 
-          // Quique realista das faíscas no piso de pedra
           if (positions[i3 + 1] < 0.035) {
             positions[i3 + 1] = 0.035;
             velocities[i3 + 1] = Math.abs(velocities[i3 + 1]) * 0.38;
