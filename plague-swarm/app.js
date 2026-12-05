@@ -94,8 +94,66 @@
   // Sistema de Isca de Carne (duas mãos, arremesso físico e manchas de sangue)
   const baitSystem = window.PlagueBait.createBaitSystem(scene);
 
-  // Carne Pendurada gotejando sobre poça de sangue escuro ao lado do braseiro
+  // Baú 3D (6 slots), Poste Alto de Carne e Fragmentos de Carvão/Madeira
   const sceneProps = window.PlagueProps.createSceneProps(scene, brazierPos, torch, baitSystem);
+
+  // Interface da janela de 6 slots do baú
+  const chestModalEl = document.getElementById('chest-modal');
+  const chestSlotsEl = document.getElementById('chest-slots');
+  const chestCloseEl = document.getElementById('chest-close');
+
+  function formatPotencySize(potency) {
+    if (potency >= 1.18) return 'Grande';
+    if (potency <= 0.85) return 'Pequeno';
+    return 'Médio';
+  }
+
+  function renderChestModal(slots, isOpen) {
+    if (!chestModalEl || !chestSlotsEl) return;
+    chestModalEl.classList.toggle('hidden', !isOpen);
+    if (!isOpen) return;
+
+    chestSlotsEl.innerHTML = '';
+    for (let i = 0; i < slots.length; i++) {
+      const item = slots[i];
+      const slotBtn = document.createElement('div');
+      slotBtn.className = 'chest-slot' + (item ? ' filled' : '');
+      slotBtn.dataset.slotIndex = String(i);
+      if (item) {
+        const iconClass = item.type === 'wood' ? 'chest-icon-wood' : 'chest-icon-coal';
+        const label = item.type === 'wood' ? 'Madeira' : 'Carvão';
+        slotBtn.innerHTML =
+          `<div class="${iconClass}"></div>` +
+          `<div class="chest-slot-label">${label}</div>` +
+          `<div class="chest-slot-size">${formatPotencySize(item.potency)}</div>`;
+      } else {
+        slotBtn.innerHTML = '<span class="chest-slot-empty">Vazio</span>';
+      }
+
+      slotBtn.addEventListener('pointerdown', (ev) => {
+        ev.stopPropagation();
+        if (ev.button !== 0 && ev.button !== 2) return;
+        const hand = ev.button === 0 ? 'left' : 'right';
+        if (!item || hasItemInHand(hand)) return;
+        sceneProps.takeFragmentFromChestSlot(i, hand, torch.cursorPos.x, torch.cursorPos.z);
+        syncCanvasCursor();
+      });
+      slotBtn.addEventListener('contextmenu', (ev) => ev.preventDefault());
+      chestSlotsEl.appendChild(slotBtn);
+    }
+  }
+
+  sceneProps.setOnChestChange(renderChestModal);
+  if (chestCloseEl) {
+    chestCloseEl.addEventListener('pointerdown', (ev) => {
+      ev.stopPropagation();
+      sceneProps.setChestOpen(false);
+    });
+  }
+  if (chestModalEl) {
+    chestModalEl.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+    chestModalEl.addEventListener('contextmenu', (ev) => ev.preventDefault());
+  }
 
   // Horda de ratos instanciados com olhos brilhantes
   const swarm = window.PlagueRats.createRatSwarm(scene, brazierPos);
@@ -177,6 +235,7 @@
       Boolean(sceneProps.hitTestGroundFragment(hit.x, hit.z)) ||
       Boolean(baitSystem.hitTestGroundMeat(hit.x, hit.z)) ||
       sceneProps.hitTestHangingMeat(raycaster, hit) ||
+      (!brazier.isEmber() && sceneProps.hitTestChest(raycaster, hit)) ||
       (brazier.isEmber() && Math.hypot(hit.x - brazierPos.x, hit.z - brazierPos.z) < 1.65);
     syncCanvasCursor();
   });
@@ -184,7 +243,7 @@
   window.addEventListener('pointerdown', (e) => {
     if (!params.interactiveMouse) return;
     if (e.button !== 0 && e.button !== 2) return;
-    if (e.target && e.target.closest && e.target.closest('.lil-gui')) return;
+    if (e.target && e.target.closest && (e.target.closest('.lil-gui') || e.target.closest('#chest-modal'))) return;
 
     const hit = projectToGround(e.clientX, e.clientY);
     if (!hit) return;
@@ -192,9 +251,34 @@
 
     const hand = e.button === 0 ? 'left' : 'right';
     const otherHand = hand === 'left' ? 'right' : 'left';
+    const hitChest = sceneProps.hitTestChest(raycaster, hit);
+    const hitBrazier = Math.hypot(hit.x - brazierPos.x, hit.z - brazierPos.z) < 1.85;
 
-    // Se a mão clicada já segura um item -> inicia gesto de soltar/arremessar (concluído no pointerup)
+    // Se o modal do baú está aberto e o usuário clicou fora dele (e não no próprio baú), fecha o baú
+    if (sceneProps.isChestOpen() && !hitChest) {
+      sceneProps.setChestOpen(false);
+    }
+
+    // Se a mão clicada já segura um item:
     if (hasItemInHand(hand)) {
+      const heldFrag = sceneProps.getHeldFragment(hand);
+      // 1) Fragmento na mão + clicou no BRASEIRO -> animação dedicada caindo no braseiro + subida de chama!
+      if (heldFrag && hitBrazier) {
+        sceneProps.dropFragmentIntoBrazier(heldFrag);
+        syncCanvasCursor();
+        return;
+      }
+      // 2) Fragmento na mão + clicou no BAÚ -> se braseiro aceso, abre tampa, guarda e fecha!
+      if (heldFrag && hitChest) {
+        if (!brazier.isEmber()) {
+          sceneProps.depositFragmentToChest(heldFrag);
+        } else {
+          sceneProps.triggerChestLockedFeedback();
+        }
+        syncCanvasCursor();
+        return;
+      }
+      // 3) Caso geral -> inicia gesto de soltar/arremessar (concluído no pointerup)
       dragState[hand] = {
         startX: hit.x,
         startZ: hit.z,
@@ -204,6 +288,17 @@
     }
 
     // Mão vazia:
+    // 0. Clicou no Baú -> só abre se o braseiro estiver ACESO!
+    if (hitChest) {
+      if (!brazier.isEmber()) {
+        sceneProps.setChestOpen(!sceneProps.isChestOpen());
+      } else {
+        sceneProps.triggerChestLockedFeedback();
+      }
+      syncCanvasCursor();
+      return;
+    }
+
     // 1. Se passou sobre uma tocha no chão -> pega nessa mão!
     const groundTorch = torch.hitTestGroundTorch(hit.x, hit.z);
     if (groundTorch) {
@@ -321,7 +416,11 @@
 
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
-      setActiveTool(0);
+      if (sceneProps.isChestOpen()) {
+        sceneProps.setChestOpen(false);
+      } else {
+        setActiveTool(0);
+      }
     }
   });
 
@@ -479,6 +578,10 @@
 
     const busyCount = getHandsBusyCount();
     brazier.update(dt, elapsedTime, params.brazierRadiusScale);
+    // Se o braseiro apagar (virar brasa) enquanto a janela do baú estiver aberta, fecha o baú!
+    if (sceneProps.isChestOpen() && brazier.isEmber()) {
+      sceneProps.setChestOpen(false);
+    }
     sceneProps.update(dt, elapsedTime, params, torch.cursorPos, busyCount, brazier);
     torch.update(dt, elapsedTime, params, brazier, busyCount);
     baitSystem.update(dt, elapsedTime, params, torch.cursorPos, busyCount);

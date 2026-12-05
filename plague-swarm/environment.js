@@ -954,20 +954,22 @@
     scene.add(group);
 
     // Estado dinâmico do combustível do braseiro
-    // flare: chama viva (madeira sobe alto, mas consome exponencialmente mais rápido)
-    // coalReserve: brasa densa (carvão sobe menos o pico, mas sustenta o fogo por muito mais tempo)
+    // Inicia SEMPRE apenas em brasas ('ember'), exceto se ?litStart for passado em teste visual
+    const startLit = typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('litStart');
     const brazierApi = {
       group,
       position: position.clone(),
       light,
       lowLight,
       glowTex,
-      state: 'lit', // 'lit' | 'ember'
-      flare: 0.96,
-      coalReserve: 0.82,
-      fireLevel: 1.0,
-      effectiveRadius: 4.55,
-      currentFlicker: 1.0,
+      state: startLit ? 'lit' : 'ember', // 'lit' | 'ember'
+      flare: startLit ? 0.96 : 0.0,
+      pendingFlare: 0.0, // combustível colocado enquanto estava apagado (só aparece ao acender!)
+      coalReserve: startLit ? 0.82 : 0.0,
+      stirBoost: 0.0, // pico momentâneo da labareda quando joga combustível ("mexida no fogo")
+      fireLevel: startLit ? 1.0 : 0.0,
+      effectiveRadius: startLit ? 4.55 : 0.95,
+      currentFlicker: startLit ? 1.0 : 0.06,
 
       setPixelRatio(dpr) {
         sparkMat.uniforms.uPixelRatio.value = dpr;
@@ -983,31 +985,47 @@
       },
 
       // Alimenta o braseiro com madeira (chama forte, queima rápida) ou carvão (chama moderada, longa duração)
+      // Se o braseiro estiver apagado ('ember'), guarda o combustível até ser aceso!
       feedFuel(type, potency) {
         const p = Math.max(0.45, Math.min(1.8, potency || 1.0));
         if (type === 'wood') {
           this.coalReserve = Math.min(2.4, this.coalReserve + 0.14 * p);
           if (this.state === 'lit') {
             this.flare = Math.min(2.25, this.flare + 0.56 * p);
+            this.stirBoost = Math.min(1.15, this.stirBoost + 0.68 * p);
           } else {
-            this.coalReserve = Math.min(2.4, this.coalReserve + 0.22 * p);
+            this.pendingFlare = Math.min(2.0, this.pendingFlare + 0.52 * p);
           }
         } else {
           // Carvão: menos pico, muito mais sustentação
           this.coalReserve = Math.min(2.4, this.coalReserve + 0.68 * p);
           if (this.state === 'lit') {
             this.flare = Math.min(2.25, this.flare + 0.20 * p);
+            this.stirBoost = Math.min(0.95, this.stirBoost + 0.36 * p);
+          } else {
+            this.pendingFlare = Math.min(2.0, this.pendingFlare + 0.22 * p);
           }
         }
       },
 
-      // Pederneira no braseiro quando está apenas em brasa ('ember'): chance de reacender chama inicial fraca
+      // Acende o braseiro ao passar uma tocha acesa sobre ele!
+      lightFromTorch() {
+        if (this.state !== 'ember') return false;
+        this.state = 'lit';
+        this.flare = Math.min(2.25, 0.34 + this.pendingFlare + Math.min(0.28, this.coalReserve * 0.32));
+        this.pendingFlare = 0;
+        this.stirBoost = Math.min(1.0, 0.48 + this.flare * 0.22);
+        return true;
+      },
+
+      // Pederneira no braseiro quando está apenas em brasa ('ember'): chance de reacender chama inicial
       tryFlintRelight() {
         if (this.state !== 'ember') return false;
         if (Math.random() < 0.58) {
           this.state = 'lit';
-          // Chama inicial fraca: precisa ser alimentada logo com carvão/madeira senão volta a apagar!
-          this.flare = 0.28 + Math.min(0.25, this.coalReserve * 0.35);
+          this.flare = Math.min(2.25, 0.28 + this.pendingFlare + Math.min(0.25, this.coalReserve * 0.35));
+          this.pendingFlare = 0;
+          this.stirBoost = Math.min(0.95, 0.42 + this.flare * 0.20);
           return true;
         }
         return false;
@@ -1015,6 +1033,11 @@
 
       update(dt, time, radiusScale) {
         const safeDt = Math.min(0.05, Math.max(0.001, dt || 0.016));
+
+        // Decaimento suave do pico momentâneo ("mexida no fogo" estabilizando)
+        if (this.stirBoost > 0) {
+          this.stirBoost = Math.max(0, this.stirBoost - safeDt * (0.55 + this.stirBoost * 0.65));
+        }
 
         // 1. Dinâmica de queima (quanto mais forte a chama, mais depressa consome!)
         if (this.state === 'lit') {
@@ -1034,11 +1057,13 @@
             this.state = 'ember';
             this.flare = 0;
             this.coalReserve = 0;
+            this.stirBoost = 0;
           }
         }
 
-        const targetLevel = this.state === 'lit' ? Math.max(0.08, this.flare) : 0.0;
-        this.fireLevel += (targetLevel - this.fireLevel) * Math.min(1.0, safeDt * 4.5);
+        const targetLevel = this.state === 'lit' ? Math.max(0.08, this.flare + this.stirBoost) : 0.0;
+        const lerpRate = targetLevel > this.fireLevel ? 8.5 : 3.2; // sobe rápido ao mexer no fogo, estabiliza suave!
+        this.fireLevel += (targetLevel - this.fireLevel) * Math.min(1.0, safeDt * lerpRate);
 
         const flicker =
           1.0 +

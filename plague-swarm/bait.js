@@ -328,8 +328,8 @@
     scene.add(handMeatMeshes.right);
 
     const handMeatPos = {
-      left: new THREE.Vector3(0, 0.9, 0),
-      right: new THREE.Vector3(0, 0.9, 0),
+      left: new THREE.Vector3(0, 1.54, 0),
+      right: new THREE.Vector3(0, 1.54, 0),
     };
 
     const MAX_BAITS = 6;
@@ -444,7 +444,7 @@
         if (hand !== 'left' && hand !== 'right') return false;
         this.holding[hand] = true;
         if (typeof startX === 'number' && typeof startZ === 'number') {
-          handMeatPos[hand].set(startX, 0.92, startZ);
+          handMeatPos[hand].set(startX, 1.54, startZ);
         }
         return true;
       },
@@ -470,7 +470,7 @@
         b.active = false;
         b.mesh.visible = false;
         this.holding[hand] = true;
-        handMeatPos[hand].set(b.x, 0.92, b.z);
+        handMeatPos[hand].set(b.x, 1.54, b.z);
         return true;
       },
 
@@ -517,7 +517,7 @@
             const sign = hand === 'left' ? -1 : 1;
             const tx = cursorPos.x + sign * sideOffset;
             const tz = cursorPos.z - sign * (twoItems ? 0.14 : 0.06);
-            const ty = 0.88 + Math.sin(time * 3.8 + h * 1.7) * 0.04;
+            const ty = 1.54 + Math.sin(time * 3.8 + h * 1.7) * 0.04; // SEMPRE acima do braseiro!
             handMeatPos[hand].x += (tx - handMeatPos[hand].x) * followLerp;
             handMeatPos[hand].z += (tz - handMeatPos[hand].z) * followLerp;
             handMeatPos[hand].y += (ty - handMeatPos[hand].y) * followLerp;

@@ -660,7 +660,7 @@
         t.location = hand;
         t.vel.set(0, 0, 0);
         t.windStress = 0;
-        t.pos.y = 0.72;
+        t.pos.y = 1.48; // sempre acima da bacia do braseiro!
         return true;
       },
 
@@ -803,7 +803,7 @@
             const targetZ = this.cursorPos.z - sideSign * (twoItems ? 0.14 : 0.06);
             t.pos.x += (targetX - t.pos.x) * followLerp;
             t.pos.z += (targetZ - t.pos.z) * followLerp;
-            t.pos.y += (0.72 - t.pos.y) * followLerp;
+            t.pos.y += (1.48 - t.pos.y) * followLerp; // SEMPRE acima do braseiro!
 
             const vxM = (t.pos.x - t.prevPos.x) / Math.max(0.001, dt);
             const vzM = (t.pos.z - t.prevPos.z) / Math.max(0.001, dt);
@@ -823,12 +823,21 @@
               }
             }
 
-            // Passar no braseiro aceso acende/reabastece a tocha e limpa contaminação dos ratos!
-            if (params.relightAtBrazier && bPos && brazierCanLight) {
+            // Interação de mão dupla entre tocha na mão e braseiro:
+            // - Braseiro aceso -> acende/reabastece a tocha e limpa contaminação dos ratos!
+            // - Tocha acesa passando no braseiro apagado ('ember') -> ACENDE O BRASEIRO!
+            if (bPos) {
               const dBrazier = Math.hypot(t.pos.x - bPos.x, t.pos.z - bPos.z);
               if (dBrazier < 1.95) {
-                if (t.burnState !== 'burning' || t.burnTimer < t.burnDuration * 0.75) {
-                  igniteTorch(t, t.burnState === 'out');
+                if (brazierCanLight && params.relightAtBrazier) {
+                  if (t.burnState !== 'burning' || t.burnTimer < t.burnDuration * 0.75) {
+                    igniteTorch(t, t.burnState === 'out');
+                  }
+                } else if (brazier && brazier.isEmber() && t.burnState !== 'out') {
+                  if (brazier.lightFromTorch()) {
+                    this.emitFlintSparks(bPos.x, 1.15, bPos.z, true);
+                    this.flintFlash = 1.0;
+                  }
                 }
               }
             }

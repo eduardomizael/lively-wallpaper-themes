@@ -207,6 +207,103 @@
     let meatSwingAng = 0;
 
     // =========================================================================
+    // 2B. BAÚ RÚSTICO PRÓXIMO AO BRASEIRO (6 SLOTS DE FRAGMENTOS, TAMPA ARTICULADA)
+    // =========================================================================
+    const chestPos = new THREE.Vector3(bx - 0.15, 0.0, bz - 2.35);
+    const chestGroup = new THREE.Group();
+    chestGroup.position.copy(chestPos);
+    chestGroup.rotation.y = 0.28; // voltado suavemente para a câmera e o braseiro
+    scene.add(chestGroup);
+
+    const chestWoodMat = new THREE.MeshStandardMaterial({
+      color: 0x6f553c,
+      map: barkTex.map,
+      bumpMap: barkTex.bumpMap,
+      bumpScale: 0.055,
+      roughness: 0.95,
+      metalness: 0.0,
+    });
+    const chestDarkInteriorMat = new THREE.MeshStandardMaterial({
+      color: 0x14100d,
+      roughness: 0.98,
+      metalness: 0.0,
+    });
+
+    // Corpo inferior do baú
+    const chestBody = new THREE.Mesh(
+      torchApi.roughenGeometry(new THREE.BoxGeometry(1.16, 0.54, 0.72, 4, 3, 3), 0.012, 0.008, 0.012),
+      chestWoodMat
+    );
+    chestBody.position.set(0, 0.27, 0);
+    chestBody.castShadow = true;
+    chestBody.receiveShadow = true;
+    chestGroup.add(chestBody);
+
+    // Fundo escuro interno visível quando a tampa abre
+    const chestInterior = new THREE.Mesh(new THREE.PlaneGeometry(1.02, 0.58), chestDarkInteriorMat);
+    chestInterior.rotation.x = -Math.PI / 2;
+    chestInterior.position.set(0, 0.542, 0);
+    chestGroup.add(chestInterior);
+
+    // Faixas verticais de ferro enferrujado no corpo do baú
+    for (let s = -1; s <= 1; s++) {
+      const band = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.55, 0.75), rustedIronMat);
+      band.position.set(s * 0.38, 0.275, 0);
+      band.castShadow = true;
+      chestGroup.add(band);
+    }
+
+    // Fechadura frontal rústica
+    const lockPlate = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.18, 0.045), rustedIronMat);
+    lockPlate.position.set(0, 0.44, 0.37);
+    chestGroup.add(lockPlate);
+
+    // Pivô da tampa na dobradiça traseira superior (rotação em X abre a tampa!)
+    const chestLidPivot = new THREE.Group();
+    chestLidPivot.position.set(0, 0.54, -0.36);
+    chestGroup.add(chestLidPivot);
+
+    const chestLid = new THREE.Mesh(
+      torchApi.roughenGeometry(new THREE.BoxGeometry(1.18, 0.18, 0.74, 4, 2, 3), 0.012, 0.009, 0.012),
+      chestWoodMat
+    );
+    chestLid.position.set(0, 0.09, 0.36);
+    chestLid.castShadow = true;
+    chestLid.receiveShadow = true;
+    chestLidPivot.add(chestLid);
+
+    // Topo ligeiramente abaulado da tampa
+    const chestLidCrown = new THREE.Mesh(
+      torchApi.roughenGeometry(new THREE.BoxGeometry(1.14, 0.09, 0.54, 4, 1, 2), 0.010, 0.008, 0.010),
+      chestWoodMat
+    );
+    chestLidCrown.position.set(0, 0.20, 0.36);
+    chestLidCrown.castShadow = true;
+    chestLidPivot.add(chestLidCrown);
+
+    // Faixas de ferro na tampa
+    for (let s = -1; s <= 1; s++) {
+      const lidBand = new THREE.Mesh(new THREE.BoxGeometry(0.082, 0.26, 0.76), rustedIronMat);
+      lidBand.position.set(s * 0.38, 0.11, 0.36);
+      chestLidPivot.add(lidBand);
+    }
+
+    // 6 slots internos do baú — inicia preenchido com 6 fragmentos aleatórios (madeira/carvão)!
+    const chestSlots = [];
+    for (let i = 0; i < 6; i++) {
+      chestSlots.push({
+        type: Math.random() < 0.5 ? 'wood' : 'coal',
+        potency: 0.60 + Math.random() * 0.85,
+      });
+    }
+
+    let chestUiOpen = false;
+    let chestLidAngle = 0.0;
+    let chestShake = 0.0;
+    let chestDepositAnim = null; // { frag, slotIdx, phase: 'opening'|'dropping'|'closing', t, startPos }
+    let onChestChangeCb = null;
+
+    // =========================================================================
     // 3. FRAGMENTOS COLETÁVEIS DE CARVÃO E MADEIRA (trazidos pelos ratos pelo cenário!)
     // =========================================================================
     const woodFragMat = new THREE.MeshStandardMaterial({
@@ -239,7 +336,7 @@
       0.042, 0.038, 0.042
     );
 
-    const MAX_FRAGMENTS = 12;
+    const MAX_FRAGMENTS = 16;
     const fragments = [];
     for (let i = 0; i < MAX_FRAGMENTS; i++) {
       const type = i % 2 === 0 ? 'wood' : 'coal';
@@ -253,9 +350,11 @@
         id: i,
         type, // 'wood' | 'coal'
         mesh,
-        location: 'inactive', // 'inactive' | 'ground' | 'left' | 'right' | 'thrown'
+        location: 'inactive', // 'inactive' | 'ground' | 'left' | 'right' | 'thrown' | 'to_chest' | 'to_brazier'
         potency: 1.0, // sorteado em range variável (0.60 .. 1.45)
         pos: new THREE.Vector3(0, 0.1, 0),
+        startPos: new THREE.Vector3(0, 1.5, 0),
+        animT: 0,
         vel: new THREE.Vector3(0, 0, 0),
         rotY: Math.random() * Math.PI * 2,
         rxVel: 0,
@@ -264,12 +363,19 @@
       });
     }
 
+    function applyFragmentVisual(f, type, potency) {
+      f.type = type;
+      f.potency = potency;
+      f.mesh.geometry = type === 'wood' ? woodFragGeom : coalFragGeom;
+      f.mesh.material = type === 'wood' ? woodFragMat : coalFragMat;
+      const sc = 0.80 + (potency - 0.60) * 0.56;
+      f.mesh.scale.set(sc, sc * (type === 'coal' ? 0.82 : 1.0), sc);
+    }
+
     function spawnFragmentAt(f, x, z) {
       f.location = 'ground';
-      // Range de potência variável: cada fragmento alimenta o fogo de forma diferente!
-      f.potency = 0.60 + Math.random() * 0.85; // 0.60x a 1.45x
-      const sc = 0.80 + (f.potency - 0.60) * 0.56;
-      f.mesh.scale.set(sc, sc * (f.type === 'coal' ? 0.82 : 1.0), sc);
+      const potency = 0.60 + Math.random() * 0.85; // 0.60x a 1.45x
+      applyFragmentVisual(f, f.type, potency);
       f.pos.set(x, f.type === 'coal' ? 0.11 : 0.07, z);
       f.vel.set(0, 0, 0);
       f.rotY = Math.random() * Math.PI * 2;
@@ -310,11 +416,116 @@
 
     let spawnTimer = 5.5 + Math.random() * 4.5;
     const meatHitTargets = [hangingMeatMesh, hookCurve, hookStem];
+    const chestHitTargets = [chestBody, chestLid, chestLidCrown, lockPlate];
 
     return {
       rackPos,
       rackGroup,
+      chestPos,
+      chestGroup,
+      chestSlots,
       fragments,
+
+      setOnChestChange(cb) {
+        onChestChangeCb = cb;
+      },
+
+      isChestOpen() {
+        return chestUiOpen;
+      },
+
+      setChestOpen(open) {
+        chestUiOpen = Boolean(open);
+        if (onChestChangeCb) onChestChangeCb(chestSlots, chestUiOpen);
+      },
+
+      triggerChestLockedFeedback() {
+        chestShake = 1.0;
+      },
+
+      hitTestChest(raycaster, groundHit) {
+        if (raycaster && raycaster.intersectObjects(chestHitTargets, true).length > 0) {
+          return true;
+        }
+        if (groundHit) {
+          return Math.hypot(groundHit.x - chestPos.x, groundHit.z - chestPos.z) < 1.08;
+        }
+        return false;
+      },
+
+      // Guarda um fragmento da mão dentro do baú com animação: abre tampa -> entra -> fecha tampa!
+      depositFragmentToChest(f) {
+        if (!f || chestDepositAnim) return false;
+        let freeSlot = -1;
+        for (let i = 0; i < chestSlots.length; i++) {
+          if (!chestSlots[i]) {
+            freeSlot = i;
+            break;
+          }
+        }
+        if (freeSlot === -1) {
+          chestShake = 1.0;
+          return false;
+        }
+        f.location = 'to_chest';
+        f.startPos.copy(f.pos);
+        f.vel.set(0, 0, 0);
+        chestDepositAnim = {
+          frag: f,
+          slotIdx: freeSlot,
+          phase: 'opening',
+          t: 0,
+        };
+        return true;
+      },
+
+      // Retira um fragmento de um dos 6 slots da janela do baú direto para a mão escolhida!
+      takeFragmentFromChestSlot(slotIdx, hand, startX, startZ) {
+        if (slotIdx < 0 || slotIdx >= chestSlots.length) return false;
+        const item = chestSlots[slotIdx];
+        if (!item || (hand !== 'left' && hand !== 'right')) return false;
+
+        let slot = null;
+        for (let i = 0; i < fragments.length; i++) {
+          if (fragments[i].location === 'inactive') {
+            slot = fragments[i];
+            break;
+          }
+        }
+        if (!slot) {
+          // Reutiliza o fragmento no chão mais distante caso o pool esteja cheio
+          let farthest = null;
+          let maxD = -1;
+          for (let i = 0; i < fragments.length; i++) {
+            if (fragments[i].location === 'ground') {
+              const d = Math.hypot(fragments[i].pos.x - bx, fragments[i].pos.z - bz);
+              if (d > maxD) { maxD = d; farthest = fragments[i]; }
+            }
+          }
+          slot = farthest || fragments[0];
+        }
+
+        applyFragmentVisual(slot, item.type, item.potency);
+        slot.location = hand;
+        slot.pos.set(typeof startX === 'number' ? startX : chestPos.x, 1.52, typeof startZ === 'number' ? startZ : chestPos.z);
+        slot.mesh.position.copy(slot.pos);
+        slot.mesh.visible = true;
+        slot.vel.set(0, 0, 0);
+
+        chestSlots[slotIdx] = null;
+        if (onChestChangeCb) onChestChangeCb(chestSlots, chestUiOpen);
+        return true;
+      },
+
+      // Animação dedicada do fragmento caindo no braseiro ao clicar em cima dele!
+      dropFragmentIntoBrazier(f) {
+        if (!f) return false;
+        f.location = 'to_brazier';
+        f.startPos.copy(f.pos);
+        f.animT = 0;
+        f.vel.set(0, 0, 0);
+        return true;
+      },
 
       hitTestHangingMeat(raycaster, groundHit) {
         if (raycaster && raycaster.intersectObjects(meatHitTargets, true).length > 0) {
@@ -356,7 +567,7 @@
         if (!f || (hand !== 'left' && hand !== 'right')) return false;
         f.location = hand;
         f.vel.set(0, 0, 0);
-        f.pos.y = 0.84;
+        f.pos.y = 1.52; // sempre acima da borda do braseiro!
         return true;
       },
 
@@ -444,22 +655,99 @@
           trySpawnRandomFragment(brazier ? brazier.effectiveRadius : 4.5);
         }
 
-        // 3. Atualização física dos fragmentos (na mão, arremessados ou no chão)
+        // 2B. Animação da tampa do baú e sequência de depósito de fragmento
+        if (chestShake > 0) {
+          chestShake = Math.max(0, chestShake - dt * 4.2);
+          chestGroup.rotation.y = 0.28 + Math.sin(chestShake * Math.PI * 4.0) * 0.08 * chestShake;
+        } else {
+          chestGroup.rotation.y = 0.28;
+        }
+
+        let targetLidAngle = chestUiOpen ? -1.32 : 0.0;
+        if (chestDepositAnim) {
+          const anim = chestDepositAnim;
+          const af = anim.frag;
+          anim.t += dt;
+          if (anim.phase === 'opening') {
+            targetLidAngle = -1.32;
+            const k = Math.min(1.0, anim.t / 0.26);
+            // Fragmento sobe e se alinha acima da boca do baú enquanto a tampa abre
+            af.pos.set(
+              af.startPos.x + (chestPos.x - af.startPos.x) * k,
+              af.startPos.y + (1.68 - af.startPos.y) * k,
+              af.startPos.z + (chestPos.z - af.startPos.z) * k
+            );
+            af.mesh.position.copy(af.pos);
+            af.mesh.rotation.y += dt * 4.0;
+            if (k >= 1.0) {
+              anim.phase = 'dropping';
+              anim.t = 0;
+            }
+          } else if (anim.phase === 'dropping') {
+            targetLidAngle = -1.32;
+            const k = Math.min(1.0, anim.t / 0.30);
+            const easeIn = k * k;
+            af.pos.set(chestPos.x, 1.68 - easeIn * 1.24, chestPos.z);
+            af.mesh.position.copy(af.pos);
+            af.mesh.rotation.x += dt * 5.0;
+            if (k >= 1.0) {
+              chestSlots[anim.slotIdx] = { type: af.type, potency: af.potency };
+              af.location = 'inactive';
+              af.mesh.visible = false;
+              if (onChestChangeCb) onChestChangeCb(chestSlots, chestUiOpen);
+              anim.phase = 'closing';
+              anim.t = 0;
+            }
+          } else if (anim.phase === 'closing') {
+            targetLidAngle = chestUiOpen ? -1.32 : 0.0;
+            if (anim.t >= 0.28) {
+              chestDepositAnim = null;
+            }
+          }
+        }
+        chestLidAngle += (targetLidAngle - chestLidAngle) * Math.min(1.0, dt * 11.0);
+        chestLidPivot.rotation.x = chestLidAngle;
+
+        // 3. Atualização física dos fragmentos (na mão SEMPRE acima do braseiro, arremessados ou no chão)
         const twoItems = (handsBusyCount || 0) >= 2;
         const sideOffset = twoItems ? 0.56 : 0.28;
         const followLerp = 1.0 - Math.exp(-15.0 * dt);
 
         for (let i = 0; i < fragments.length; i++) {
           const f = fragments[i];
-          if (f.location === 'inactive') continue;
+          if (f.location === 'inactive' || f.location === 'to_chest') continue;
           f.age += dt;
+
+          if (f.location === 'to_brazier') {
+            // Animação dedicada do fragmento caindo dentro do braseiro!
+            f.animT += dt / 0.38;
+            const k = Math.min(1.0, f.animT);
+            const arcY = Math.sin(k * Math.PI) * 0.65;
+            f.pos.set(
+              f.startPos.x + (bx - f.startPos.x) * k,
+              f.startPos.y + (0.94 - f.startPos.y) * (k * k) + arcY,
+              f.startPos.z + (bz - f.startPos.z) * k
+            );
+            f.mesh.position.copy(f.pos);
+            f.mesh.rotation.x += dt * 7.5;
+            f.mesh.rotation.z += dt * 5.0;
+            if (k >= 1.0) {
+              if (brazier) {
+                brazier.feedFuel(f.type, f.potency);
+                torchApi.emitFlintSparks(bx, 1.18, bz, brazier.state === 'lit');
+              }
+              f.location = 'inactive';
+              f.mesh.visible = false;
+            }
+            continue;
+          }
 
           if (f.location === 'left' || f.location === 'right') {
             if (cursorPos && params && params.interactiveMouse) {
               const sign = f.location === 'left' ? -1 : 1;
               const tx = cursorPos.x + sign * sideOffset;
               const tz = cursorPos.z - sign * (twoItems ? 0.14 : 0.06);
-              const ty = 0.84 + Math.sin(time * 4.1 + f.id) * 0.035;
+              const ty = 1.52 + Math.sin(time * 4.1 + f.id) * 0.035; // SEMPRE acima da borda do braseiro!
               f.pos.x += (tx - f.pos.x) * followLerp;
               f.pos.z += (tz - f.pos.z) * followLerp;
               f.pos.y += (ty - f.pos.y) * followLerp;
