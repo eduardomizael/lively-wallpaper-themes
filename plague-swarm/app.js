@@ -38,7 +38,7 @@
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.18;
+  renderer.toneMappingExposure = 1.02;
   if (THREE.SRGBColorSpace) {
     renderer.outputColorSpace = THREE.SRGBColorSpace;
   }
@@ -57,9 +57,13 @@
   camera.position.set(11.0, 19.5, 17.5);
   camera.lookAt(0, 0, 0);
 
-  // Luz ambiente de cripta muito sutil (fria, apenas para silhueta no breu)
-  const hemiLight = new THREE.HemisphereLight(0x222c44, 0x060405, 0.28);
+  // Luz ambiente fria de cripta/luar calibrada (mantém escuridão profunda nas bordas + contraste frio vs fogo)
+  const hemiLight = new THREE.HemisphereLight(0x4b689c, 0x080a10, 0.22);
   scene.add(hemiLight);
+
+  const moonRimLight = new THREE.DirectionalLight(0x4d6b9e, 0.16);
+  moonRimLight.position.set(-14, 22, -16);
+  scene.add(moonRimLight);
 
   // Braseiro principal (foco fixo mantendo uma clareira permanente)
   const brazierPos = new THREE.Vector3(-2.6, 0, -0.6);

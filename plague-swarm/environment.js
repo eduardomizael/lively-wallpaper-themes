@@ -218,61 +218,114 @@
       return tex;
     };
 
-    const TONE_SLATE = new THREE.Color(0x9ea5ae);
-    const TONE_SAND  = new THREE.Color(0xc4b092);
+    const TONE_SLATE = new THREE.Color(0x9aa4b2);
+    const TONE_SAND  = new THREE.Color(0xc6b394);
     const startColor = Number(initialTone) === 1 ? TONE_SAND : TONE_SLATE;
 
-    // 1. Camada Base Limpa Seamless (escala casada 1:1 com as fileiras da imagem heroica)
-    const baseAlbedo = loadPbrTex('assets/stone-base-albedo.jpg', true, 10.5, 10.5);
-    const baseNormal = loadPbrTex('assets/stone-base-normal.jpg', false, 10.5, 10.5);
-    const baseRough  = loadPbrTex('assets/stone-base-rough.jpg', false, 10.5, 10.5);
+    // 1. Camada Base Limpa Seamless (escala casada 1:1 com as fileiras da imagem heroica 24.0 x 13.5 -> 0.96u/fileira)
+    const baseAlbedo = loadPbrTex('assets/stone-base-albedo.jpg', true, 8.4, 8.4);
+    const baseNormal = loadPbrTex('assets/stone-base-normal.jpg', false, 8.4, 8.4);
+    const baseRough  = loadPbrTex('assets/stone-base-rough.jpg', false, 8.4, 8.4);
 
     const baseMat = new THREE.MeshStandardMaterial({
       color: startColor.clone(),
       map: baseAlbedo,
       normalMap: baseNormal,
-      normalScale: new THREE.Vector2(1.25, 1.25),
+      normalScale: new THREE.Vector2(0.58, 0.58),
       roughnessMap: baseRough,
       roughness: 1.0,
       metalness: 0.0,
     });
 
-    // Variação macro orgânica em coordenadas de mundo para quebrar qualquer percepção de repetição longe do braseiro
-    baseMat.onBeforeCompile = (shader) => {
-      shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vFloorWorldPos;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFloorWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-      shader.fragmentShader = shader.fragmentShader
-        .replace(
-          '#include <common>',
-          `#include <common>
-          varying vec3 vFloorWorldPos;
-          float flHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-          float flNoise(vec2 p) {
-            vec2 i = floor(p);
-            vec2 f = fract(p);
-            f = f * f * (3.0 - 2.0 * f);
-            return mix(mix(flHash(i), flHash(i + vec2(1.0, 0.0)), f.x),
-                       mix(flHash(i + vec2(0.0, 1.0)), flHash(i + vec2(1.0, 1.0)), f.x), f.y);
-          }
-          float flFbm(vec2 p) {
-            float v = 0.0; float a = 0.5;
-            for (int i = 0; i < 3; i++) { v += a * flNoise(p); p *= 2.04; a *= 0.5; }
-            return v;
-          }
-          `
-        )
-        .replace(
-          '#include <color_fragment>',
-          `#include <color_fragment>
-          vec2 fwp = vFloorWorldPos.xz;
-          float macroGrime = smoothstep(0.42, 0.82, flFbm(fwp * 0.14 + vec2(2.3, -4.1)));
-          float macroWear  = smoothstep(0.52, 0.86, flFbm(fwp * 0.21 + vec2(-6.7, 3.4)));
-          diffuseColor.rgb *= mix(1.0, 0.66, macroGrime * 0.55);
-          diffuseColor.rgb *= mix(1.0, 1.14, macroWear * 0.35);
-          `
-        );
-    };
+    // Posição local da imagem heroica: traz a fratura principal e o início do rastro para dentro da clareira iluminada!
+    const heroW = 24.0;
+    const heroH = 13.5;
+    const heroCenterX = brazierLocalX + 0.06 * heroW;
+    const heroCenterZ = brazierLocalZ + 0.02 * heroH;
+    // Ponto onde o rastro de arrasto começa (borda superior-direita do braseiro, bem dentro da clareira iluminada!)
+    const dragStartLocalX = brazierLocalX + 1.35;
+    const dragStartLocalZ = brazierLocalZ - 1.05;
+
+    // Função compartilhada: usa vFloorWorldPos.xz convertido por -floorRotY para garantir alinhamento EXATO entre baseMesh e heroMesh!
+    function applyWorldDetailShader(mat, dragStrength, grimeStrength) {
+      mat.onBeforeCompile = (shader) => {
+        shader.uniforms.uDragStartLocal = { value: new THREE.Vector2(dragStartLocalX, dragStartLocalZ) };
+        shader.uniforms.uFloorRotCS = { value: new THREE.Vector2(cosR, sinR) };
+        shader.uniforms.uDragStrength = { value: dragStrength };
+        shader.uniforms.uGrimeStrength = { value: grimeStrength };
+
+        shader.vertexShader = shader.vertexShader
+          .replace('#include <common>', '#include <common>\nvarying vec3 vFloorWorldPos;')
+          .replace(
+            '#include <begin_vertex>',
+            '#include <begin_vertex>\nvFloorWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;'
+          );
+        shader.fragmentShader = shader.fragmentShader
+          .replace(
+            '#include <common>',
+            `#include <common>
+            uniform vec2 uDragStartLocal;
+            uniform vec2 uFloorRotCS;
+            uniform float uDragStrength;
+            uniform float uGrimeStrength;
+            varying vec3 vFloorWorldPos;
+            float flHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+            float flNoise(vec2 p) {
+              vec2 i = floor(p);
+              vec2 f = fract(p);
+              f = f * f * (3.0 - 2.0 * f);
+              return mix(mix(flHash(i), flHash(i + vec2(1.0, 0.0)), f.x),
+                         mix(flHash(i + vec2(0.0, 1.0)), flHash(i + vec2(1.0, 1.0)), f.x), f.y);
+            }
+            float flFbm(vec2 p) {
+              float v = 0.0; float a = 0.5;
+              for (int i = 0; i < 3; i++) { v += a * flNoise(p); p *= 2.04; a *= 0.5; }
+              return v;
+            }
+            `
+          )
+          .replace(
+            '#include <color_fragment>',
+            `#include <color_fragment>
+            vec2 fwp = vFloorWorldPos.xz;
+            // Converte coordenada de mundo para o espaço exato do floorGroup (sem depender de offset local do mesh)
+            vec2 floorLocalXZ = vec2(
+              fwp.x * uFloorRotCS.x - fwp.y * uFloorRotCS.y,
+              fwp.x * uFloorRotCS.y + fwp.y * uFloorRotCS.x
+            );
+
+            // Realce sutil de contraste mineral entre blocos claros e escuros
+            diffuseColor.rgb = clamp((diffuseColor.rgb - 0.14) * 1.22 + 0.14, 0.015, 1.0);
+
+            float macroGrime = smoothstep(0.42, 0.82, flFbm(fwp * 0.14 + vec2(2.3, -4.1)));
+            float macroWear  = smoothstep(0.52, 0.86, flFbm(fwp * 0.21 + vec2(-6.7, 3.4)));
+            diffuseColor.rgb *= mix(1.0, 0.56, macroGrime * uGrimeStrength);
+            diffuseColor.rgb *= mix(1.0, 1.18, macroWear * (uGrimeStrength * 0.65));
+
+            // Rastro escuro contínuo de arrasto saindo da parte superior-direita do braseiro até sair da tela!
+            vec2 dRel = floorLocalXZ - uDragStartLocal;
+            vec2 dDir = normalize(vec2(0.84, -0.54));
+            vec2 dPerp = vec2(-dDir.y, dDir.x);
+            float along = dot(dRel, dDir);
+            float across = dot(dRel, dPerp);
+
+            float dragN = flFbm(vec2(along * 0.30, across * 0.85) + vec2(7.1, 3.4));
+            float curvedAcross = across - sin(along * 0.34) * 0.28 - (dragN - 0.5) * 0.42;
+            float startPool = 1.0 - smoothstep(0.38, 1.28, length(dRel * vec2(0.82, 1.08)) + (dragN - 0.5) * 0.42);
+            float alongEnv = smoothstep(-0.55, 0.75, along) * (1.0 - smoothstep(28.0, 38.0, along));
+            float trackW = mix(1.18, 0.74, clamp(along / 24.0, 0.0, 1.0));
+            float trackBody = 1.0 - smoothstep(trackW * 0.18, trackW, abs(curvedAcross));
+            float streaks = 0.42 + 0.58 * smoothstep(0.24, 0.72, flNoise(vec2(along * 0.20, curvedAcross * 5.2 + 2.3)));
+            float breakup = smoothstep(0.12, 0.50, flNoise(fwp * 1.05 + vec2(0.0, along * 0.08)) + 0.28);
+
+            float dragMask = clamp(max(startPool * 0.94, alongEnv * trackBody * streaks * breakup * 0.98), 0.0, 1.0);
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.042, 0.014, 0.012), dragMask * uDragStrength);
+            `
+          );
+      };
+    }
+
+    applyWorldDetailShader(baseMat, 0.90, 0.56);
 
     const baseMesh = new THREE.Mesh(new THREE.PlaneGeometry(130, 130), baseMat);
     baseMesh.rotation.x = -Math.PI / 2;
@@ -280,16 +333,14 @@
     baseMesh.receiveShadow = true;
     floorGroup.add(baseMesh);
 
-    // 2. Camada Heroica Central (19.2 x 10.8 = 16:9) alinhada sob o braseiro e marca de arrasto superior-direita
-    const heroW = 19.2;
-    const heroH = 10.8;
+    // 2. Camada Heroica Central (24.0 x 13.5 = 16:9) com fratura e rastro bem visíveis na clareira
     const heroMask = createFeatheredMaskTexture(256, false, 773);
 
     const heroMat = new THREE.MeshStandardMaterial({
       color: startColor.clone(),
       map: loadPbrTex('assets/stone-hero-albedo.jpg', true),
       normalMap: loadPbrTex('assets/stone-hero-normal.jpg', false),
-      normalScale: new THREE.Vector2(1.35, 1.35),
+      normalScale: new THREE.Vector2(0.68, 0.68),
       roughnessMap: loadPbrTex('assets/stone-hero-rough.jpg', false),
       roughness: 1.0,
       metalness: 0.0,
@@ -300,24 +351,21 @@
       polygonOffsetFactor: -1,
       polygonOffsetUnits: -1,
     });
+    // Mesma força de rastro do baseMat para continuidade 100% invisível saindo da clareira até o escuro
+    applyWorldDetailShader(heroMat, 0.90, 0.24);
 
     const heroMesh = new THREE.Mesh(new THREE.PlaneGeometry(heroW, heroH), heroMat);
     heroMesh.rotation.x = -Math.PI / 2;
-    // Alinha o foco de fuligem/fratura da imagem (u=0.35, v=0.56) exatamente sob o braseiro
-    heroMesh.position.set(
-      brazierLocalX + 0.15 * heroW,
-      0.004,
-      brazierLocalZ - 0.06 * heroH
-    );
+    heroMesh.position.set(heroCenterX, 0.004, heroCenterZ);
     heroMesh.receiveShadow = true;
     floorGroup.add(heroMesh);
 
-    // 3. Camada de 3 Patches/Decals Únicos espalhados nas áreas externas onde a tocha passa
+    // 3. Camada de 3 Patches/Decals Únicos (1 bem visível dentro da clareira livre de ratos + 2 externos)
     const decalMask = createFeatheredMaskTexture(192, true, 919);
     const decalSpecs = [
-      { id: 'decal-1', x: brazierLocalX - 8.6, z: brazierLocalZ + 4.4, size: 4.8 },
-      { id: 'decal-2', x: brazierLocalX + 10.8, z: brazierLocalZ + 5.6, size: 5.0 },
-      { id: 'decal-3', x: brazierLocalX - 7.4, z: brazierLocalZ - 5.8, size: 4.5 },
+      { id: 'decal-1', x: brazierLocalX - 7.8, z: brazierLocalZ + 4.2, size: 5.4 },
+      { id: 'decal-2', x: brazierLocalX - 2.35, z: brazierLocalZ + 1.55, size: 3.8 },
+      { id: 'decal-3', x: brazierLocalX - 6.8, z: brazierLocalZ - 5.2, size: 5.2 },
     ];
 
     const allStoneMats = [baseMat, heroMat];
@@ -327,7 +375,7 @@
         color: startColor.clone(),
         map: loadPbrTex(`assets/${ds.id}-albedo.jpg`, true),
         normalMap: loadPbrTex(`assets/${ds.id}-normal.jpg`, false),
-        normalScale: new THREE.Vector2(1.35, 1.35),
+        normalScale: new THREE.Vector2(0.68, 0.68),
         roughnessMap: loadPbrTex(`assets/${ds.id}-rough.jpg`, false),
         roughness: 1.0,
         metalness: 0.0,
@@ -853,8 +901,8 @@
     const smoke = new THREE.Points(smokeGeom, smokeMat);
     group.add(smoke);
 
-    // Luz principal do braseiro com SOMBRAS REAIS das hastes/pernas nas pedras!
-    const light = new THREE.PointLight(0xff7b28, 56, 28, 1.5);
+    // Luz principal do braseiro: dourado-claro natural de chama (revela cor mineral real da pedra, sem tingir de terra)
+    const light = new THREE.PointLight(0xffc684, 56, 30, 1.48);
     light.position.set(position.x, 1.85, position.z);
     light.castShadow = true;
     light.shadow.mapSize.width = 512;
@@ -864,8 +912,8 @@
     light.shadow.bias = -0.0025;
     scene.add(light);
 
-    // Segunda luz rasa quente para destacar o relevo das fendas das pedras
-    const lowLight = new THREE.PointLight(0xff4c12, 20, 16, 1.7);
+    // Segunda luz rasa âmbar suave perto das brasas
+    const lowLight = new THREE.PointLight(0xff8438, 12, 16, 1.75);
     lowLight.position.set(position.x, 0.65, position.z);
     scene.add(lowLight);
 
@@ -904,7 +952,7 @@
         light.position.x = position.x + Math.sin(time * 6.1) * 0.07;
         light.position.z = position.z + Math.cos(time * 5.3) * 0.07;
 
-        lowLight.intensity = 20 * flicker;
+        lowLight.intensity = 12 * flicker;
         lowLight.distance = 16 * rScale;
 
         glowSprite.scale.set(4.8 * flicker, 4.8 * flicker, 1);

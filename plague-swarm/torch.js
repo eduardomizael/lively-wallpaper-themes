@@ -59,8 +59,8 @@
     glowSprite.scale.set(3.0, 3.0, 1);
     group.add(glowSprite);
 
-    // Luz principal da tocha
-    const light = new THREE.PointLight(0xff8432, 0, 20, 1.55);
+    // Luz principal da tocha (dourado-claro natural de fogo, sem tingir a pedra de marrom-terra)
+    const light = new THREE.PointLight(0xffc982, 0, 22, 1.50);
     light.position.set(0, 1.85, 0);
     scene.add(light);
 
@@ -336,10 +336,10 @@
         tipMat.opacity = Math.min(1.0, visualStrength * 1.15);
 
         glowSprite.scale.set(3.1 * flameScale, 3.1 * flameScale, 1);
-        glowMat.opacity = visualStrength * 0.62;
+        glowMat.opacity = visualStrength * 0.44;
 
         groundGlow.scale.set(flameScale, flameScale, 1);
-        groundGlowMat.opacity = visualStrength * 0.30;
+        groundGlowMat.opacity = visualStrength * 0.16;
 
         // Luz da tocha
         const rScale = params.torchRadiusScale || 1.0;
@@ -348,7 +348,7 @@
           1.75,
           this.pos.z + Math.cos(time * 7.4) * 0.06
         );
-        light.intensity = visualStrength * 42.0 * (0.82 + 0.18 * rScale);
+        light.intensity = visualStrength * 28.0 * (0.82 + 0.18 * rScale);
         light.distance = (18.5 * rScale) * (0.45 + 0.55 * Math.min(1.0, visualStrength));
 
         // Luz do flash da pederneira
