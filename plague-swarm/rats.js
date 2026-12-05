@@ -391,25 +391,31 @@
           float crowdAO = mix(0.46, 1.0, clamp(vPile * 0.85 + 0.32, 0.0, 1.0));
           float ao = mix(0.24, 1.0, groundAO) * crowdAO;
 
-          // Luz ambiente de cripta (fria e sutil, mais forte no topo da massa empilhada)
-          float hemi = N.y * 0.5 + 0.5;
-          float topRim = pow(1.0 - max(dot(N, V), 0.0), 3.2) * max(0.0, N.y);
-          vec3 ambient = baseCol * mix(vec3(0.035, 0.04, 0.06), vec3(0.14, 0.17, 0.23), hemi) * ao
-                       + vec3(0.035, 0.045, 0.07) * topRim * (0.55 + vPile * 1.15) * ao;
-
           float earOrTail = max(isEar, isTail * 0.65);
 
-          vec3 col = ambient;
-          col += evalFireLight(uBrazierPos, uBrazierPower * 3.0, uBrazierRadius, vec3(1.0, 0.50, 0.16), N, V, baseCol, rough, wetSheen, earOrTail, ao);
-          col += evalFireLight(uTorch0Pos,  uTorch0Power * 2.6,  uTorchRadius,   vec3(1.0, 0.56, 0.20), N, V, baseCol, rough, wetSheen, earOrTail, ao);
-          col += evalFireLight(uTorch1Pos,  uTorch1Power * 2.6,  uTorchRadius,   vec3(1.0, 0.56, 0.20), N, V, baseCol, rough, wetSheen, earOrTail, ao);
-          col += evalFireLight(uTorch2Pos,  uTorch2Power * 2.6,  uTorchRadius,   vec3(1.0, 0.56, 0.20), N, V, baseCol, rough, wetSheen, earOrTail, ao);
-          col += evalFireLight(uFlintPos,   uFlintPower * 2.8,   6.2,            vec3(1.0, 0.84, 0.46), N, V, baseCol, rough, wetSheen, earOrTail, ao);
+          // Luz real recebida de todas as fontes de fogo (braseiro, 3 tochas, pederneira)
+          vec3 fireCol = vec3(0.0);
+          fireCol += evalFireLight(uBrazierPos, uBrazierPower * 3.0, uBrazierRadius, vec3(1.0, 0.50, 0.16), N, V, baseCol, rough, wetSheen, earOrTail, ao);
+          fireCol += evalFireLight(uTorch0Pos,  uTorch0Power * 2.6,  uTorchRadius,   vec3(1.0, 0.56, 0.20), N, V, baseCol, rough, wetSheen, earOrTail, ao);
+          fireCol += evalFireLight(uTorch1Pos,  uTorch1Power * 2.6,  uTorchRadius,   vec3(1.0, 0.56, 0.20), N, V, baseCol, rough, wetSheen, earOrTail, ao);
+          fireCol += evalFireLight(uTorch2Pos,  uTorch2Power * 2.6,  uTorchRadius,   vec3(1.0, 0.56, 0.20), N, V, baseCol, rough, wetSheen, earOrTail, ao);
+          fireCol += evalFireLight(uFlintPos,   uFlintPower * 2.8,   6.2,            vec3(1.0, 0.84, 0.46), N, V, baseCol, rough, wetSheen, earOrTail, ao);
 
-          // Fog exponencial suave para fundir as bordas na escuridão
+          // No escuro absoluto (sem luz de fogo), o corpo do rato SOME 100% na escuridão — sobrando APENAS os olhos!
+          float fireVis = smoothstep(0.006, 0.085, length(fireCol));
+
+          // Luz ambiente de cripta só aparece proporcionalmente onde há fogo iluminando a cena
+          float hemi = N.y * 0.5 + 0.5;
+          float topRim = pow(1.0 - max(dot(N, V), 0.0), 3.2) * max(0.0, N.y);
+          vec3 ambient = (baseCol * mix(vec3(0.025, 0.03, 0.045), vec3(0.11, 0.14, 0.19), hemi) * ao
+                       + vec3(0.028, 0.036, 0.055) * topRim * (0.55 + vPile * 1.15) * ao) * fireVis;
+
+          vec3 col = fireCol + ambient;
+
+          // Fog escuro suave fundindo os ratos na escuridão total longe da luz
           float camDist = length(cameraPosition - vWorldPos);
           float fogFactor = 1.0 - exp(-uFogDensity * uFogDensity * camDist * camDist);
-          col = mix(col, uFogColor, clamp(fogFactor * 0.72, 0.0, 0.86));
+          col = mix(col, vec3(0.008, 0.007, 0.009) * fireVis, clamp(fogFactor * 0.78, 0.0, 0.92));
 
           gl_FragColor = vec4(col, 1.0);
         }

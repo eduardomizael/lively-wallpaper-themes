@@ -56,8 +56,8 @@
   }
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x050406);
-  scene.fog = new THREE.FogExp2(0x050406, 0.0125);
+  scene.background = new THREE.Color(0x000000);
+  scene.fog = new THREE.FogExp2(0x000000, 0.0125);
 
   // Câmera 3/4 isométrica com FOV estreito para profundidade cinematográfica
   const camera = new THREE.PerspectiveCamera(
@@ -69,11 +69,11 @@
   camera.position.set(11.0, 19.5, 17.5);
   camera.lookAt(0, 0, 0);
 
-  // Luz ambiente fria de cripta/luar calibrada (mantém escuridão profunda nas bordas + contraste frio vs fogo)
-  const hemiLight = new THREE.HemisphereLight(0x4b689c, 0x080a10, 0.22);
+  // Luz ambiente fria de cripta/luar (inicia em 0 no escuro absoluto e sobe suavemente quando há fogo ativo)
+  const hemiLight = new THREE.HemisphereLight(0x4b689c, 0x080a10, 0.0);
   scene.add(hemiLight);
 
-  const moonRimLight = new THREE.DirectionalLight(0x4d6b9e, 0.16);
+  const moonRimLight = new THREE.DirectionalLight(0x4d6b9e, 0.0);
   moonRimLight.position.set(-14, 22, -16);
   scene.add(moonRimLight);
 
@@ -602,6 +602,18 @@
     baitSystem.update(dt, elapsedTime, params, torch.cursorPos, busyCount);
     swarm.update(dt, elapsedTime, params, brazier, torch, baitSystem, sceneProps);
     syncCanvasCursor();
+
+    // Modula a luz ambiente fria conforme a presença real de fogo na cena:
+    // quando tudo está apagado (só brasas), o ambiente cai a zero para os ratos SUMIREM 100% no escuro (só olhos)!
+    let maxTorchInt = 0;
+    for (let ti = 0; ti < torch.torches.length; ti++) {
+      if (torch.torches[ti].intensity > maxTorchInt) maxTorchInt = torch.torches[ti].intensity;
+    }
+    const sceneLightFactor = Math.min(1.0, Math.max(brazier.isEmber() ? 0.0 : brazier.fireLevel, maxTorchInt));
+    const targetHemi = sceneLightFactor * 0.18;
+    const targetMoon = sceneLightFactor * 0.13;
+    hemiLight.intensity += (targetHemi - hemiLight.intensity) * Math.min(1.0, dt * 4.0);
+    moonRimLight.intensity += (targetMoon - moonRimLight.intensity) * Math.min(1.0, dt * 4.0);
 
     renderer.render(scene, camera);
   }
