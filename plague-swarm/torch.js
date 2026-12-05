@@ -142,10 +142,10 @@
     const group = new THREE.Group();
     scene.add(group);
 
-    // Modelo 3D da tocha improvisada RÚSTICA (galho torto/lascado + trapo rasgado chamuscado + barbante irregular)
+    // Modelo 3D da tocha improvisada RÚSTICA e COMPACTA (galho torto + trapo rasgado chamuscado)
     const torchProp = new THREE.Group();
-    torchProp.position.set(0, 0.76, 0);
-    torchProp.scale.set(1.36, 1.26, 1.36);
+    torchProp.position.set(0, 0.68, 0);
+    torchProp.scale.set(0.92, 0.88, 0.92);
     torchProp.rotation.set(0.45, 0.25, 1.08);
     group.add(torchProp);
 
@@ -252,32 +252,99 @@
       torchProp.add(rope);
     }
 
-    // Chamas na ponta extrema do pano enrolado (compactas para não estourar o pano/corda nem causar paralaxe)
+    // Âncora exata no centro da cabeça do trapo (para cravar o fogo envolvendo toda a ponta!)
+    const tipAnchor = new THREE.Object3D();
+    tipAnchor.position.set(0, 0.14, 0);
+    torchProp.add(tipAnchor);
+
+    // Invólucro de combustão viva que abraça 360° da cabeça do trapo (parece realmente queimando!)
+    const burnShellMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.FrontSide,
+      uniforms: {
+        uTime: { value: 0 },
+        uIntensity: { value: 1.0 },
+      },
+      vertexShader: `
+        varying vec3 vLocal;
+        varying vec3 vNormal;
+        varying vec3 vViewDir;
+        uniform float uTime;
+        void main() {
+          vLocal = position;
+          vec3 p = position * (1.0 + 0.08 * sin(uTime * 11.0 + position.y * 18.0 + position.x * 14.0));
+          vec4 mvPos = modelViewMatrix * vec4(p, 1.0);
+          vNormal = normalize(normalMatrix * normal);
+          vViewDir = normalize(-mvPos.xyz);
+          gl_Position = projectionMatrix * mvPos;
+        }
+      `,
+      fragmentShader: `
+        varying vec3 vLocal;
+        varying vec3 vNormal;
+        varying vec3 vViewDir;
+        uniform float uTime;
+        uniform float uIntensity;
+        void main() {
+          float n = sin(vLocal.x * 24.0 + uTime * 7.5) * cos(vLocal.y * 22.0 - uTime * 9.2)
+                  + sin(vLocal.z * 28.0 - uTime * 6.4) * 0.5;
+          float topMask = smoothstep(-0.18, 0.18, vLocal.y);
+          float rim = pow(1.0 - max(0.0, dot(normalize(vNormal), normalize(vViewDir))), 1.45);
+          float burn = smoothstep(-0.25, 0.95, n * 0.55 + rim * 1.15) * topMask;
+          vec3 col = mix(vec3(1.0, 0.28, 0.02), vec3(1.0, 0.82, 0.32), smoothstep(0.35, 0.95, burn));
+          float alpha = burn * uIntensity * 0.82;
+          if (alpha < 0.01) discard;
+          gl_FragColor = vec4(col * 1.25, alpha);
+        }
+      `,
+    });
+    const burnShell = new THREE.Mesh(
+      roughenGeometry(new THREE.DodecahedronGeometry(0.215, 2), 0.028, 0.024, 0.028),
+      burnShellMat
+    );
+    burnShell.scale.set(1.08, 1.42, 1.05);
+    burnShell.position.set(0, 0.10, 0);
+    torchProp.add(burnShell);
+
+    // Chamas volumétricas envolvendo a ponta inteira do trapo (frente, lados e topo — nunca escondidas atrás!)
     const flameGroup = new THREE.Group();
-    flameGroup.position.set(-0.24, 0.82, -0.04);
     group.add(flameGroup);
 
     const flameMats = [];
     const flameMeshes = [];
-    const flameGeom = new THREE.PlaneGeometry(0.58, 0.96, 4, 8);
-    flameGeom.translate(0, 0.44, 0);
+    const flameGeom = new THREE.PlaneGeometry(0.56, 0.92, 4, 8);
+    // Base da chama desce abaixo do centro do trapo para abraçar toda a ponta em chamas!
+    flameGeom.translate(0, 0.28, 0);
 
-    for (let i = 0; i < 2; i++) {
-      const fm = global.PlagueEnv.createFlameMaterial(11.3 + i * 3.17);
+    for (let i = 0; i < 3; i++) {
+      const fm = global.PlagueEnv.createFlameMaterial(11.3 + i * 2.41);
       flameMats.push(fm);
       const mesh = new THREE.Mesh(flameGeom, fm);
-      mesh.rotation.y = (i / 2) * Math.PI + Math.PI / 4;
+      mesh.rotation.y = (i / 3) * Math.PI + 0.35;
       flameGroup.add(mesh);
       flameMeshes.push(mesh);
     }
 
-    // Núcleo de brasa discreto no topo extremo do pano
+    // Língua de fogo frontal sutil voltada para a câmera (garante que o fogo abrace a frente do trapo!)
+    const frontFlameMat = global.PlagueEnv.createFlameMaterial(19.7);
+    flameMats.push(frontFlameMat);
+    const frontFlame = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.78, 4, 8).translate(0, 0.24, 0), frontFlameMat);
+    frontFlame.position.set(0.08, -0.04, 0.12);
+    frontFlame.rotation.y = 0.56;
+    flameGroup.add(frontFlame);
+    flameMeshes.push(frontFlame);
+
+    // Núcleo de brasa discreto no centro da chama
     const tipMat = new THREE.MeshBasicMaterial({
-      color: 0xff9a34,
+      color: 0xffa038,
       transparent: true,
-      opacity: 0.72,
+      opacity: 0.75,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
     });
-    const tipMesh = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 6), tipMat);
+    const tipMesh = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), tipMat);
     tipMesh.position.set(0, 0.04, 0);
     flameGroup.add(tipMesh);
 
@@ -290,12 +357,12 @@
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
-    const groundGlow = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 3.4), groundGlowMat);
+    const groundGlow = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 3.2), groundGlowMat);
     groundGlow.rotation.x = -Math.PI / 2;
     groundGlow.position.y = 0.025;
     group.add(groundGlow);
 
-    // Halo de brilho contido na ponta da tocha (sem apagar o pano/corda!)
+    // Halo de brilho envolvendo a ponta da tocha
     const glowMat = new THREE.SpriteMaterial({
       map: glowTex,
       color: 0xff9442,
@@ -305,9 +372,11 @@
       depthWrite: false,
     });
     const glowSprite = new THREE.Sprite(glowMat);
-    glowSprite.position.set(-0.24, 1.05, -0.04);
-    glowSprite.scale.set(2.3, 2.3, 1);
+    glowSprite.scale.set(2.2, 2.2, 1);
     group.add(glowSprite);
+
+    const tipLocalInGroup = new THREE.Vector3();
+    const tipWorldPos = new THREE.Vector3();
 
     // Luz principal da tocha (dourado-claro natural de fogo, sem tingir a pedra de marrom-terra)
     const light = new THREE.PointLight(0xffc982, 0, 22, 1.50);
@@ -580,9 +649,19 @@
         const vzMove = (this.pos.z - this.prevPos.z) / Math.max(0.001, dt);
         torchProp.rotation.z = 1.08 + Math.max(-0.22, Math.min(0.22, -vxMove * 0.015));
         torchProp.rotation.x = 0.45 + Math.max(-0.20, Math.min(0.20, vzMove * 0.015));
-        clothMat.emissiveIntensity = 0.02 + visualStrength * 0.12 + this.flintFlash * 0.35;
+        clothMat.emissiveIntensity = 0.02 + visualStrength * 0.14 + this.flintFlash * 0.35;
+
+        // Atualiza posição exata da ponta do trapo para cravar chamas, halo e faíscas envolvendo o pano!
+        group.updateMatrixWorld(true);
+        tipAnchor.getWorldPosition(tipWorldPos);
+        tipLocalInGroup.copy(tipWorldPos).sub(group.position);
+
+        burnShell.visible = visualStrength > 0.02;
+        burnShellMat.uniforms.uTime.value = time;
+        burnShellMat.uniforms.uIntensity.value = Math.min(1.0, visualStrength);
 
         const flameScale = 0.25 + visualStrength * 0.85;
+        flameGroup.position.copy(tipLocalInGroup);
         flameGroup.visible = visualStrength > 0.01;
 
         for (let i = 0; i < flameMats.length; i++) {
@@ -593,11 +672,12 @@
 
         const tipScale = 0.4 + 0.6 * Math.min(1.0, visualStrength);
         tipMesh.scale.set(tipScale, tipScale, tipScale);
-        tipMat.opacity = Math.min(0.72, visualStrength * 0.72);
+        tipMat.opacity = Math.min(0.75, visualStrength * 0.75);
 
         glowSprite.visible = visualStrength > 0.01;
-        glowSprite.scale.set(2.3 * flameScale, 2.3 * flameScale, 1);
-        glowMat.opacity = visualStrength * 0.26;
+        glowSprite.position.set(tipLocalInGroup.x, tipLocalInGroup.y + 0.18, tipLocalInGroup.z);
+        glowSprite.scale.set(2.2 * flameScale, 2.2 * flameScale, 1);
+        glowMat.opacity = visualStrength * 0.30;
 
         groundGlow.visible = visualStrength > 0.01;
         groundGlow.scale.set(flameScale, flameScale, 1);
