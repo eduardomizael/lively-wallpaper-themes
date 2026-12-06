@@ -183,7 +183,7 @@
         slotBtn.innerHTML = buildRusticItemSvg(item.type, item.potency);
       }
 
-      slotBtn.addEventListener('pointerdown', (ev) => {
+      slotBtn.addEventListener('mousedown', (ev) => {
         ev.stopPropagation();
         if (ev.button !== 0 && ev.button !== 2) return;
         const hand = ev.button === 0 ? 'left' : 'right';
@@ -201,13 +201,13 @@
     renderChestModal(sceneProps.chestSlots, true);
   }
   if (chestCloseEl) {
-    chestCloseEl.addEventListener('pointerdown', (ev) => {
+    chestCloseEl.addEventListener('mousedown', (ev) => {
       ev.stopPropagation();
       sceneProps.setChestOpen(false);
     });
   }
   if (chestModalEl) {
-    chestModalEl.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+    chestModalEl.addEventListener('mousedown', (ev) => ev.stopPropagation());
     chestModalEl.addEventListener('contextmenu', (ev) => ev.preventDefault());
   }
 
@@ -360,9 +360,23 @@
     updateCraftLoaderVisual();
   }
 
-  window.addEventListener('pointermove', (e) => {
+  // Usa mousemove / mousedown / mouseup (Pointer Events NÃO disparam um 2º pointerdown quando outro botão já está pressionado!)
+  window.addEventListener('blur', () => {
+    buttonsDown.left = false;
+    buttonsDown.right = false;
+    dragState.left = null;
+    dragState.right = null;
+    cancelCrafting();
+  });
+
+  window.addEventListener('mousemove', (e) => {
     lastClientPos.x = e.clientX;
     lastClientPos.y = e.clientY;
+    buttonsDown.left = Boolean(e.buttons & 1);
+    buttonsDown.right = Boolean(e.buttons & 2);
+    if (crafting.active && (!buttonsDown.left || !buttonsDown.right)) {
+      cancelCrafting();
+    }
     if (pointerDotEl) {
       pointerDotEl.style.left = `${e.clientX}px`;
       pointerDotEl.style.top = `${e.clientY}px`;
@@ -399,7 +413,7 @@
     syncCanvasCursor();
   });
 
-  window.addEventListener('pointerdown', (e) => {
+  window.addEventListener('mousedown', (e) => {
     if (!params.interactiveMouse) return;
     if (e.button !== 0 && e.button !== 2) return;
     if (e.target && e.target.closest && (e.target.closest('.lil-gui') || e.target.closest('#chest-modal'))) return;
@@ -416,7 +430,8 @@
 
     const hand = e.button === 0 ? 'left' : 'right';
     const otherHand = hand === 'left' ? 'right' : 'left';
-    buttonsDown[hand] = true;
+    buttonsDown.left = Boolean(e.buttons & 1) || hand === 'left';
+    buttonsDown.right = Boolean(e.buttons & 2) || hand === 'right';
 
     // Se AMBOS os botões (Esq. + Dir.) estão pressionados com dois materiais combináveis nas mãos -> inicia CRAFTING!
     if (buttonsDown.left && buttonsDown.right) {
@@ -565,10 +580,12 @@
     }
   });
 
-  window.addEventListener('pointerup', (e) => {
+  window.addEventListener('mouseup', (e) => {
     if (e.button !== 0 && e.button !== 2) return;
     const hand = e.button === 0 ? 'left' : 'right';
     buttonsDown[hand] = false;
+    buttonsDown.left = Boolean(e.buttons & 1);
+    buttonsDown.right = Boolean(e.buttons & 2);
 
     // Se soltou qualquer um dos botões no meio do crafting -> cancela o processo sem soltar os itens!
     if (crafting.active) {
