@@ -502,10 +502,11 @@
         spawnThrownMeat(x, 1.45, z, 0, -1.2, 0);
       },
 
-      update(dt, time, params, cursorPos, handsBusyCount) {
-        const twoItems = (handsBusyCount || 0) >= 2;
-        const sideOffset = twoItems ? 0.58 : 0.28;
+      update(dt, time, params, handAnchor, camRight) {
+        const sideOffset = 0.62;
         const followLerp = 1.0 - Math.exp(-15.0 * dt);
+        const rx = camRight ? camRight.x : 0.85;
+        const rz = camRight ? camRight.z : -0.53;
 
         const hands = ['left', 'right'];
         for (let h = 0; h < 2; h++) {
@@ -513,10 +514,10 @@
           const mesh = handMeatMeshes[hand];
           const show = this.holding[hand] && params.interactiveMouse;
           mesh.visible = show;
-          if (show && cursorPos) {
+          if (show && handAnchor) {
             const sign = hand === 'left' ? -1 : 1;
-            const tx = cursorPos.x + sign * sideOffset;
-            const tz = cursorPos.z - sign * (twoItems ? 0.14 : 0.06);
+            const tx = handAnchor.x + rx * sign * sideOffset;
+            const tz = handAnchor.z + rz * sign * sideOffset;
             const ty = 1.54 + Math.sin(time * 3.8 + h * 1.7) * 0.04; // SEMPRE acima do braseiro!
             handMeatPos[hand].x += (tx - handMeatPos[hand].x) * followLerp;
             handMeatPos[hand].z += (tz - handMeatPos[hand].z) * followLerp;

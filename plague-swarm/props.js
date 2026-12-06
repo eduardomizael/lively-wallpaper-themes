@@ -1346,8 +1346,9 @@
         // 2C. Atualização das Tochas Fixas (na mão apagada OU fincadas no chão!)
         const rScale = (params && params.torchRadiusScale) ? params.torchRadiusScale : 1.0;
         const heldTorches = torchApi.torches || [];
-        const twoItemsPre = (handsBusyCount || 0) >= 2;
-        const ftSideOff = twoItemsPre ? 0.56 : 0.28;
+        const handAnchor = torchApi.handAnchor || cursorPos;
+        const camR = torchApi.camRight || { x: 0.85, z: -0.53 };
+        const ftSideOff = 0.64;
         const ftFollow = 1.0 - Math.exp(-15.0 * dt);
 
         for (let i = 0; i < fixedTorches.length; i++) {
@@ -1355,11 +1356,11 @@
           if (!ft.active) continue;
 
           if (ft.location === 'left' || ft.location === 'right') {
-            // Transportando a Tocha Fixa apagada na mão (sempre inclinada e acima do braseiro!)
-            if (cursorPos && params && params.interactiveMouse) {
+            // Transportando a Tocha Fixa apagada na mão (sempre à esq./dir. do ponteiro e acima do braseiro!)
+            if (handAnchor && params && params.interactiveMouse) {
               const sign = ft.location === 'left' ? -1 : 1;
-              const tx = cursorPos.x + sign * ftSideOff;
-              const tz = cursorPos.z - sign * (twoItemsPre ? 0.14 : 0.06);
+              const tx = handAnchor.x + camR.x * sign * ftSideOff;
+              const tz = handAnchor.z + camR.z * sign * ftSideOff;
               ft.pos.x += (tx - ft.pos.x) * ftFollow;
               ft.pos.z += (tz - ft.pos.z) * ftFollow;
               ft.pos.y += (1.50 - ft.pos.y) * ftFollow;
@@ -1424,11 +1425,10 @@
           ft.light.distance = (27.5 * rScale) * (0.50 + 0.50 * Math.min(1.0, strength));
         }
 
-        // 3. Atualização física dos fragmentos (na mão SEMPRE acima do braseiro, arremessados ou no chão)
-        const twoItems = (handsBusyCount || 0) >= 2;
+        // 3. Atualização física dos fragmentos (à esq./dir. do ponteiro na tela, SEMPRE acima do braseiro!)
         const craftP = Math.max(0, Math.min(1, craftingProgress || 0));
-        // Durante o crafting (LMB + RMB), os dois materiais se aproximam fisicamente um do outro!
-        const sideOffset = twoItems ? (0.56 * (1.0 - craftP * 0.82)) : 0.28;
+        // Durante o crafting (LMB + RMB), os dois materiais se aproximam fisicamente do centro!
+        const sideOffset = 0.62 * (1.0 - craftP * 0.82);
         const followLerp = 1.0 - Math.exp(-15.0 * dt);
 
         for (let i = 0; i < fragments.length; i++) {
@@ -1485,10 +1485,10 @@
           }
 
           if (f.location === 'left' || f.location === 'right') {
-            if (cursorPos && params && params.interactiveMouse) {
+            if (handAnchor && params && params.interactiveMouse) {
               const sign = f.location === 'left' ? -1 : 1;
-              const tx = cursorPos.x + sign * sideOffset;
-              const tz = cursorPos.z - sign * (twoItems ? 0.14 : 0.06);
+              const tx = handAnchor.x + camR.x * sign * sideOffset;
+              const tz = handAnchor.z + camR.z * sign * sideOffset;
               const ty = 1.52 + Math.sin(time * 4.1 + f.id) * 0.035; // SEMPRE acima da borda do braseiro!
               f.pos.x += (tx - f.pos.x) * followLerp;
               f.pos.z += (tz - f.pos.z) * followLerp;

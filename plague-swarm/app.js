@@ -109,6 +109,7 @@
   const chestCloseEl = document.getElementById('chest-close');
   const craftLoaderEl = document.getElementById('craft-loader');
   const craftRingFillEl = document.getElementById('craft-ring-fill');
+  const pointerDotEl = document.getElementById('pointer-dot');
   const CRAFT_RING_CIRC = 144.51;
 
   function buildRusticItemSvg(type, potency) {
@@ -235,8 +236,12 @@
     const busyCount = getHandsBusyCount();
     const holdingAny = params.interactiveMouse && busyCount > 0;
     const canPickUp = params.interactiveMouse && busyCount < 2 && hoveringProp;
-    canvas.classList.toggle('custom-cursor', holdingAny && !canPickUp);
-    canvas.classList.toggle('hover-interact', canPickUp);
+    canvas.classList.toggle('custom-cursor', holdingAny);
+    canvas.classList.toggle('hover-interact', !holdingAny && canPickUp);
+    if (pointerDotEl) {
+      pointerDotEl.classList.toggle('hidden', !holdingAny);
+      pointerDotEl.classList.toggle('hover-target', holdingAny && canPickUp);
+    }
   }
   syncCanvasCursor();
 
@@ -246,17 +251,30 @@
     e.preventDefault();
   });
 
-  // Projeção do cursor no chão (y = 0)
+  // Projeção do cursor no chão (y = 0) e no plano elevado das mãos (y = 1.50, alinhado ao raio da câmera!)
   const raycaster = new THREE.Raycaster();
   const pointerNdc = new THREE.Vector2();
   const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  const handPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -1.50);
   const intersectPoint = new THREE.Vector3();
+  const handIntersectPoint = new THREE.Vector3();
+  const camRightVec = new THREE.Vector3(1, 0, 0);
+
+  function updateCamRight() {
+    camRightVec.set(1, 0, 0).applyQuaternion(camera.quaternion);
+    camRightVec.y = 0;
+    camRightVec.normalize();
+  }
+  updateCamRight();
 
   function projectToGround(clientX, clientY) {
     pointerNdc.x = (clientX / window.innerWidth) * 2 - 1;
     pointerNdc.y = -(clientY / window.innerHeight) * 2 + 1;
     raycaster.setFromCamera(pointerNdc, camera);
     if (raycaster.ray.intersectPlane(groundPlane, intersectPoint)) {
+      if (!raycaster.ray.intersectPlane(handPlane, handIntersectPoint)) {
+        handIntersectPoint.set(intersectPoint.x, 1.50, intersectPoint.z);
+      }
       return intersectPoint;
     }
     return null;
@@ -345,11 +363,15 @@
   window.addEventListener('pointermove', (e) => {
     lastClientPos.x = e.clientX;
     lastClientPos.y = e.clientY;
+    if (pointerDotEl) {
+      pointerDotEl.style.left = `${e.clientX}px`;
+      pointerDotEl.style.top = `${e.clientY}px`;
+    }
     if (!params.interactiveMouse) return;
     const hit = projectToGround(e.clientX, e.clientY);
     if (!hit) return;
 
-    torch.setCursorTarget(hit.x, hit.z);
+    torch.setCursorTarget(hit.x, hit.z, handIntersectPoint.x, handIntersectPoint.z, camRightVec.x, camRightVec.z);
     if (crafting.active) {
       updateCraftLoaderVisual();
     }
@@ -384,9 +406,13 @@
 
     lastClientPos.x = e.clientX;
     lastClientPos.y = e.clientY;
+    if (pointerDotEl) {
+      pointerDotEl.style.left = `${e.clientX}px`;
+      pointerDotEl.style.top = `${e.clientY}px`;
+    }
     const hit = projectToGround(e.clientX, e.clientY);
     if (!hit) return;
-    torch.setCursorTarget(hit.x, hit.z);
+    torch.setCursorTarget(hit.x, hit.z, handIntersectPoint.x, handIntersectPoint.z, camRightVec.x, camRightVec.z);
 
     const hand = e.button === 0 ? 'left' : 'right';
     const otherHand = hand === 'left' ? 'right' : 'left';
@@ -416,26 +442,9 @@
       sceneProps.setChestOpen(false);
     }
 
-    // Se a mão clicada já segura um item:
+    // Se a mão clicada já segura um item: apenas inicia dragState (ações de braseiro/baú/soltar ocorrem no pointerup!)
+    // Isso permite clicar e segurar 1 botão primeiro e depois o 2º botão sem precisar de timing simultâneo para crafting!
     if (hasItemInHand(hand)) {
-      const heldFrag = sceneProps.getHeldFragment(hand);
-      // 1) Fragmento combustível na mão + clicou no BRASEIRO -> animação dedicada caindo no braseiro + subida de chama!
-      if (heldFrag && heldFrag.type !== 'iron' && hitBrazier) {
-        sceneProps.dropFragmentIntoBrazier(heldFrag);
-        syncCanvasCursor();
-        return;
-      }
-      // 2) Fragmento na mão + clicou no BAÚ -> se braseiro aceso (ou debug), abre tampa, guarda e fecha!
-      if (heldFrag && hitChest) {
-        if (!brazier.isEmber() || params.debugChestAlwaysOpen) {
-          sceneProps.depositFragmentToChest(heldFrag);
-        } else {
-          sceneProps.triggerChestLockedFeedback();
-        }
-        syncCanvasCursor();
-        return;
-      }
-      // 3) Caso geral -> inicia gesto de soltar/arremessar (concluído no pointerup)
       dragState[hand] = {
         startX: hit.x,
         startZ: hit.z,
@@ -614,7 +623,21 @@
     } else if (heldTorch) {
       torch.releaseTorch(heldTorch, vx, vy, vz);
     } else if (heldFrag) {
-      sceneProps.releaseFragment(heldFrag, vx, vy, vz);
+      // Se soltou parado em cima do braseiro ou do baú, executa a animação dedicada!
+      const isStationaryClick = totalDisp < 0.45;
+      const hitBrazierUp = Math.hypot(endX - brazierPos.x, endZ - brazierPos.z) < 1.85;
+      const hitChestUp = hit ? sceneProps.hitTestChest(raycaster, hit) : false;
+      if (isStationaryClick && hitBrazierUp && heldFrag.type !== 'iron') {
+        sceneProps.dropFragmentIntoBrazier(heldFrag);
+      } else if (isStationaryClick && hitChestUp) {
+        if (!brazier.isEmber() || params.debugChestAlwaysOpen) {
+          sceneProps.depositFragmentToChest(heldFrag);
+        } else {
+          sceneProps.triggerChestLockedFeedback();
+        }
+      } else {
+        sceneProps.releaseFragment(heldFrag, vx, vy, vz);
+      }
     } else if (baitSystem.holding[hand]) {
       baitSystem.throwMeatFromHand(hand, vx, vy, vz);
     }
@@ -913,7 +936,7 @@
     }
     sceneProps.update(dt, elapsedTime, params, torch.cursorPos, busyCount, brazier, crafting.active ? crafting.progress : 0);
     torch.update(dt, elapsedTime, params, brazier, busyCount);
-    baitSystem.update(dt, elapsedTime, params, torch.cursorPos, busyCount);
+    baitSystem.update(dt, elapsedTime, params, torch.handAnchor, torch.camRight);
     swarm.update(dt, elapsedTime, params, brazier, torch, baitSystem, sceneProps);
     syncCanvasCursor();
 

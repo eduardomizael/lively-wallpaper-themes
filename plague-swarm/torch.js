@@ -609,6 +609,8 @@
     const state = {
       torches,
       cursorPos: new THREE.Vector3(0, 0, 0),
+      handAnchor: new THREE.Vector3(0, 1.50, 0),
+      camRight: new THREE.Vector3(0.85, 0, -0.53),
       hasPointer: false,
       flintFlash: 0.0,
       flintPos: new THREE.Vector3(0, 0, 0),
@@ -626,8 +628,16 @@
         sparkMat.uniforms.uPixelRatio.value = dpr;
       },
 
-      setCursorTarget(x, z) {
+      setCursorTarget(x, z, hx, hz, rx, rz) {
         this.cursorPos.set(x, 0, z);
+        if (typeof hx === 'number' && typeof hz === 'number') {
+          this.handAnchor.set(hx, 1.50, hz);
+        } else {
+          this.handAnchor.set(x, 1.50, z);
+        }
+        if (typeof rx === 'number' && typeof rz === 'number') {
+          this.camRight.set(rx, 0, rz);
+        }
         this.hasPointer = true;
       },
 
@@ -856,8 +866,8 @@
           this.flintFlash = Math.max(0, this.flintFlash - dt * 4.8);
         }
 
-        const twoItems = (handsBusyCount || 0) >= 2;
-        const handSideOffset = twoItems ? 0.58 : 0.28;
+        // Sempre desloca claramente à esquerda ou à direita do ponto do ponteiro (na orientação da câmera!)
+        const handSideOffset = 0.62;
 
         for (let i = 0; i < torches.length; i++) {
           const t = torches[i];
@@ -869,8 +879,8 @@
 
           if (isHeld) {
             const sideSign = t.location === 'left' ? -1 : 1;
-            const targetX = this.cursorPos.x + sideSign * handSideOffset;
-            const targetZ = this.cursorPos.z - sideSign * (twoItems ? 0.14 : 0.06);
+            const targetX = this.handAnchor.x + this.camRight.x * sideSign * handSideOffset;
+            const targetZ = this.handAnchor.z + this.camRight.z * sideSign * handSideOffset;
             t.pos.x += (targetX - t.pos.x) * followLerp;
             t.pos.z += (targetZ - t.pos.z) * followLerp;
             t.pos.y += (1.48 - t.pos.y) * followLerp; // SEMPRE acima do braseiro!
@@ -897,7 +907,9 @@
             // - Braseiro aceso -> acende/reabastece a tocha e limpa contaminação dos ratos!
             // - Tocha acesa passando no braseiro apagado ('ember') -> ACENDE O BRASEIRO!
             if (bPos) {
-              const dBrazier = Math.hypot(t.pos.x - bPos.x, t.pos.z - bPos.z);
+              const dTorch = Math.hypot(t.pos.x - bPos.x, t.pos.z - bPos.z);
+              const dCursor = Math.hypot(this.cursorPos.x - bPos.x, this.cursorPos.z - bPos.z);
+              const dBrazier = Math.min(dTorch, dCursor);
               if (dBrazier < 1.95) {
                 if (brazierCanLight && params.relightAtBrazier) {
                   if (t.burnState !== 'burning' || t.burnTimer < t.burnDuration * 0.75) {
