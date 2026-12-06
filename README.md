@@ -8,7 +8,7 @@ Sete papéis de parede animados para o Lively Wallpaper no Windows. Cada tema po
 | <img src="koi-pond/thumbnail.jpg" width="216" alt="Carpas em um lago"> | [Koi Pond](koi-pond/README.md) | Cinco variedades de carpa 3D com refração real da água reagem ao cursor e disputam petiscos. |
 | <img src="lantern-sky-clima-e-lua/thumbnail.jpg" width="216" alt="Lanternas no céu"> | [Lantern Sky · Edição Clima e Lua](lantern-sky-clima-e-lua/README.md) | Adaptação de Lantern Sky, de Dre, com Lua, Sol e clima local. |
 | <img src="ori-energy-spheres/thumbnail.jpg" width="216" alt="Cinco esferas de energia"> | [Energy Spheres](ori-energy-spheres/README.md) | Cinco esferas procedurais com vórtices, coroas e plasma, com suporte a WebGPU Compute e fallback WebGL2. |
-| <img src="plague-swarm/thumbnail.jpg" width="216" alt="Horda de ratos com olhos brilhantes"> | [Plague Swarm](plague-swarm/README.md) | Massa viva de ratos 3D com olhos brilhantes em visão isométrica, braseiro central e tocha com mecânica de pederneira inspirada em *A Plague Tale*. |
+| <img src="plague-swarm/thumbnail.jpg" width="216" alt="Horda de ratos com olhos brilhantes"> | [Plague Swarm](plague-swarm/README.md) | Horda 3D de ratos com olhos brilhantes em visão isométrica, controle em duas mãos, braseiro dinâmico, baú, árvore de crafting com 16 receitas e sobrevivência baseada em luz inspirada em *A Plague Tale*. |
 | <img src="tucunare-lagoon/thumbnail.jpg" width="216" alt="Lagoa dos tucunarés"> | [Tucunaré Lagoon](tucunare-lagoon/README.md) | Dois tucunarés 3D e cardume de piranhas em visão lateral-isométrica com algas, cáusticas e iscas interativas. |
 | <img src="zodiac-sky/thumbnail.jpg" width="216" alt="Constelações do zodíaco"> | [Zodiac Sky · Constelações](zodiac-sky/README.md) | Céu estrelado com as 12 constelações do zodíaco: aproxima o mouse para revelar linhas e clique para revelar ilustrações etéreas que desvanecem suavemente. |
 
@@ -39,7 +39,7 @@ As preferências que o Lively grava em `Library\SaveData` permanecem na bibliote
 
 ## Prévia e personalização
 
-Abra o `preview.html` do tema no navegador. No Lively, use **Personalizar** no menu do tema. Temas que reagem ao cursor precisam da entrada de mouse habilitada nas configurações do Lively. Koi Pond e Tucunaré Lagoon usam WebGL/Three.js; Energy Spheres usa WebGPU Compute (com fallback automático para WebGL2 com buffers de ponto flutuante). Todos os temas pausam automaticamente quando o Lively pausa o papel de parede.
+Abra o `preview.html` do tema no navegador (para o **Plague Swarm**, execute `plague-swarm/abrir-preview.bat` ou `.\scripts\preview-plague.ps1`, pois as texturas PBR exigem um servidor HTTP local no navegador). No Lively, use **Personalizar** no menu do tema. Temas que reagem ao cursor precisam da entrada de mouse habilitada nas configurações do Lively. Koi Pond, Plague Swarm e Tucunaré Lagoon usam WebGL/Three.js; Energy Spheres usa WebGPU Compute (com fallback automático para WebGL2 com buffers de ponto flutuante). Todos os temas pausam automaticamente quando o Lively pausa o papel de parede.
 
 Para usar o Circuit Orbit com os seus ícones, siga a documentação de coleta do tema. O Lantern Sky usa serviços meteorológicos para acompanhar o clima e também tem cenários de demonstração offline.
 
