@@ -502,7 +502,7 @@
         spawnThrownMeat(x, 1.45, z, 0, -1.2, 0);
       },
 
-      update(dt, time, params, handAnchor, camRight) {
+      update(dt, time, params, handAnchor, camRight, hideHeldInUi) {
         const sideOffset = 0.62;
         const followLerp = 1.0 - Math.exp(-15.0 * dt);
         const rx = camRight ? camRight.x : 0.85;
@@ -513,7 +513,7 @@
           const hand = hands[h];
           const mesh = handMeatMeshes[hand];
           const show = this.holding[hand] && params.interactiveMouse;
-          mesh.visible = show;
+          mesh.visible = show && !hideHeldInUi;
           if (show && handAnchor) {
             const sign = hand === 'left' ? -1 : 1;
             const tx = handAnchor.x + rx * sign * sideOffset;

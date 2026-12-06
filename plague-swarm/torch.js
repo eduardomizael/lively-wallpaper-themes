@@ -851,7 +851,7 @@
         }
       },
 
-      update(dt, time, params, brazier, handsBusyCount) {
+      update(dt, time, params, brazier, handsBusyCount, hideHeldInUi) {
         const bPos = brazier ? brazier.position : null;
         const brazierCanLight = brazier ? brazier.canLightTorch() : true;
         baseBurnDuration = Math.max(6, params.torchDuration || 22);
@@ -878,6 +878,7 @@
           let moveSpeed = 0;
 
           if (isHeld) {
+            t.group.visible = !hideHeldInUi;
             const sideSign = t.location === 'left' ? -1 : 1;
             const targetX = this.handAnchor.x + this.camRight.x * sideSign * handSideOffset;
             const targetZ = this.handAnchor.z + this.camRight.z * sideSign * handSideOffset;

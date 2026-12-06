@@ -110,6 +110,9 @@
   const craftLoaderEl = document.getElementById('craft-loader');
   const craftRingFillEl = document.getElementById('craft-ring-fill');
   const pointerDotEl = document.getElementById('pointer-dot');
+  const handOverlayEl = document.getElementById('hand-overlay');
+  const handOverlayLeftEl = document.getElementById('hand-overlay-left');
+  const handOverlayRightEl = document.getElementById('hand-overlay-right');
   const CRAFT_RING_CIRC = 144.51;
 
   function buildRusticItemSvg(type, potency) {
@@ -122,6 +125,24 @@
         `<path d="M19 31 L42 19 M25 34 L48 21 M14 35 L29 27" stroke="#3b2615" stroke-width="1.6" stroke-linecap="round"/>` +
         `<path d="M51 15 L56 15 L54 21 L49 22 Z" fill="#a8845a"/>` +
         `<ellipse cx="32" cy="27" rx="3.2" ry="1.8" transform="rotate(-26 32 27)" fill="#462e1a"/>` +
+        `</svg>`
+      );
+    }
+    if (type === 'torch' || type === 'fixed_torch') {
+      const h = type === 'fixed_torch' ? 54 : 46;
+      return (
+        `<svg class="chest-item-svg" width="40" height="${h}" viewBox="0 0 40 52">` +
+        `<path d="M18 48 L22 18 L25 18 L22 48 Z" fill="#6d4f32" stroke="#281a0f" stroke-width="1.6"/>` +
+        `<ellipse cx="23" cy="14" rx="7" ry="9" fill="#8b7a64" stroke="#2d231a" stroke-width="1.6"/>` +
+        `<path d="M17 12 L29 14 M17 17 L28 19" stroke="#3c2f23" stroke-width="1.4"/>` +
+        `</svg>`
+      );
+    }
+    if (type === 'meat') {
+      return (
+        `<svg class="chest-item-svg" width="46" height="42" viewBox="0 0 48 44">` +
+        `<path d="M10 30 Q8 16 20 11 Q34 8 39 20 Q41 33 27 36 Q15 38 10 30 Z" fill="#6b201c" stroke="#260908" stroke-width="2"/>` +
+        `<path d="M16 19 Q24 14 33 21 M15 27 Q25 23 34 28" fill="none" stroke="#a67c63" stroke-width="1.6" opacity="0.65"/>` +
         `</svg>`
       );
     }
@@ -167,11 +188,54 @@
     );
   }
 
-  let pointerOverChestModal = false;
-  function anchorHandsAtChest() {
-    const cx = sceneProps.chestPos.x;
-    const cz = sceneProps.chestPos.z;
-    torch.setCursorTarget(cx, cz, cx, cz, camRightVec.x, camRightVec.z);
+  const chestProjVec = new THREE.Vector3();
+  function positionChestModalNearChest() {
+    if (!chestModalEl || !sceneProps || !sceneProps.chestPos) return;
+    chestProjVec.set(sceneProps.chestPos.x, 0.45, sceneProps.chestPos.z);
+    chestProjVec.project(camera);
+    const sx = (chestProjVec.x * 0.5 + 0.5) * window.innerWidth;
+    const sy = (-chestProjVec.y * 0.5 + 0.5) * window.innerHeight;
+    const modalW = chestModalEl.offsetWidth || 276;
+    const modalH = chestModalEl.offsetHeight || 190;
+    const leftPx = Math.max(12, Math.min(window.innerWidth - modalW - 12, sx + 44));
+    const topPx = Math.max(modalH * 0.5 + 16, Math.min(window.innerHeight - modalH * 0.5 - 16, sy));
+    chestModalEl.style.left = `${Math.round(leftPx)}px`;
+    chestModalEl.style.top = `${Math.round(topPx)}px`;
+  }
+
+  let lastOverlayLeftKey = '';
+  let lastOverlayRightKey = '';
+  function getHandItemDescriptor(hand) {
+    const f = sceneProps.getHeldFragment(hand);
+    if (f) return { type: f.type, potency: f.potency, key: `${f.type}_${f.potency.toFixed(2)}` };
+    const t = torch.getHeldTorch(hand);
+    if (t) return { type: 'torch', potency: 1.0, key: 'torch' };
+    const ft = sceneProps.getHeldFixedTorch(hand);
+    if (ft) return { type: 'fixed_torch', potency: 1.0, key: 'fixed_torch' };
+    if (baitSystem.holding[hand]) return { type: 'meat', potency: 1.0, key: 'meat' };
+    return null;
+  }
+
+  function syncHandOverlay() {
+    if (!handOverlayEl || !handOverlayLeftEl || !handOverlayRightEl) return;
+    const show = sceneProps.isChestOpen() && params.interactiveMouse && getHandsBusyCount() > 0;
+    handOverlayEl.classList.toggle('hidden', !show);
+    if (!show) return;
+    handOverlayEl.style.left = `${lastClientPos.x}px`;
+    handOverlayEl.style.top = `${lastClientPos.y}px`;
+
+    const descL = getHandItemDescriptor('left');
+    const keyL = descL ? descL.key : '';
+    if (keyL !== lastOverlayLeftKey) {
+      lastOverlayLeftKey = keyL;
+      handOverlayLeftEl.innerHTML = descL ? buildRusticItemSvg(descL.type, descL.potency) : '';
+    }
+    const descR = getHandItemDescriptor('right');
+    const keyR = descR ? descR.key : '';
+    if (keyR !== lastOverlayRightKey) {
+      lastOverlayRightKey = keyR;
+      handOverlayRightEl.innerHTML = descR ? buildRusticItemSvg(descR.type, descR.potency) : '';
+    }
   }
 
   function renderChestModal(slots, isOpen) {
@@ -179,7 +243,7 @@
     chestModalEl.classList.toggle('hidden', !isOpen);
     chestModalEl.classList.toggle('tier-2', slots.length > 9);
     if (!isOpen) {
-      pointerOverChestModal = false;
+      syncHandOverlay();
       return;
     }
 
@@ -198,14 +262,15 @@
         if (ev.button !== 0 && ev.button !== 2) return;
         const hand = ev.button === 0 ? 'left' : 'right';
         if (!item || hasItemInHand(hand)) return;
-        // Mantém a mão fisicamente ancorada no baú (dentro da clareira segura) enquanto mexe no modal!
-        anchorHandsAtChest();
-        sceneProps.takeFragmentFromChestSlot(i, hand, sceneProps.chestPos.x, sceneProps.chestPos.z);
+        sceneProps.takeFragmentFromChestSlot(i, hand, torch.handAnchor.x, torch.handAnchor.z);
+        syncHandOverlay();
         syncCanvasCursor();
       });
       slotBtn.addEventListener('contextmenu', (ev) => ev.preventDefault());
       chestSlotsEl.appendChild(slotBtn);
     }
+    positionChestModalNearChest();
+    syncHandOverlay();
   }
 
   sceneProps.setOnChestChange(renderChestModal);
@@ -215,22 +280,10 @@
   if (chestCloseEl) {
     chestCloseEl.addEventListener('mousedown', (ev) => {
       ev.stopPropagation();
-      pointerOverChestModal = false;
       sceneProps.setChestOpen(false);
     });
   }
   if (chestModalEl) {
-    chestModalEl.addEventListener('mouseenter', () => {
-      if (sceneProps.isChestOpen()) {
-        pointerOverChestModal = true;
-        anchorHandsAtChest();
-        syncCanvasCursor();
-      }
-    });
-    chestModalEl.addEventListener('mouseleave', () => {
-      pointerOverChestModal = false;
-      syncCanvasCursor();
-    });
     chestModalEl.addEventListener('mousedown', (ev) => ev.stopPropagation());
     chestModalEl.addEventListener('contextmenu', (ev) => ev.preventDefault());
   }
@@ -258,15 +311,15 @@
   let hoveringProp = false;
   function syncCanvasCursor() {
     const busyCount = getHandsBusyCount();
-    const overModal = pointerOverChestModal && sceneProps.isChestOpen();
-    const holdingAny = params.interactiveMouse && busyCount > 0 && !overModal;
-    const canPickUp = params.interactiveMouse && busyCount < 2 && hoveringProp && !overModal;
+    const holdingAny = params.interactiveMouse && busyCount > 0;
+    const canPickUp = params.interactiveMouse && busyCount < 2 && hoveringProp && !sceneProps.isChestOpen();
     canvas.classList.toggle('custom-cursor', holdingAny);
     canvas.classList.toggle('hover-interact', !holdingAny && canPickUp);
     if (pointerDotEl) {
       pointerDotEl.classList.toggle('hidden', !holdingAny);
       pointerDotEl.classList.toggle('hover-target', holdingAny && canPickUp);
     }
+    syncHandOverlay();
   }
   syncCanvasCursor();
 
@@ -407,16 +460,11 @@
       pointerDotEl.style.top = `${e.clientY}px`;
     }
     if (!params.interactiveMouse) return;
-    // Enquanto o cursor estiver dentro da janela do baú, mantém as mãos fisicamente no baú (dentro da clareira!)
-    if (pointerOverChestModal && sceneProps.isChestOpen()) {
-      anchorHandsAtChest();
-      syncCanvasCursor();
-      return;
-    }
     const hit = projectToGround(e.clientX, e.clientY);
     if (!hit) return;
 
     torch.setCursorTarget(hit.x, hit.z, handIntersectPoint.x, handIntersectPoint.z, camRightVec.x, camRightVec.z);
+    syncHandOverlay();
     if (crafting.active) {
       updateCraftLoaderVisual();
     }
@@ -483,9 +531,11 @@
     const hitChest = sceneProps.hitTestChest(raycaster, hit);
     const hitBrazier = Math.hypot(hit.x - brazierPos.x, hit.z - brazierPos.z) < 1.85;
 
-    // Se o modal do baú está aberto e o usuário clicou fora dele (e não no próprio baú), fecha o baú
-    if (sceneProps.isChestOpen() && !hitChest) {
+    // Se a janela do baú estiver aberta, QUALQUER clique fora do modal fecha o baú e traz os itens para o ambiente 3D!
+    if (sceneProps.isChestOpen()) {
       sceneProps.setChestOpen(false);
+      syncCanvasCursor();
+      return;
     }
 
     // Se a mão clicada já segura um item: apenas inicia dragState (ações de braseiro/baú/soltar ocorrem no pointerup!)
@@ -769,6 +819,7 @@
       swarm.setFrustumQuad(cornerWorld[0], cornerWorld[1], cornerWorld[2], cornerWorld[3]);
       sceneProps.setFrustumQuad(cornerWorld[0], cornerWorld[1], cornerWorld[2], cornerWorld[3]);
     }
+    positionChestModalNearChest();
   }
   window.addEventListener('resize', handleResize);
   handleResize();
@@ -982,9 +1033,10 @@
     if (sceneProps.isChestOpen() && brazier.isEmber() && !params.debugChestAlwaysOpen) {
       sceneProps.setChestOpen(false);
     }
+    const inUiLayer = sceneProps.isChestOpen();
     sceneProps.update(dt, elapsedTime, params, torch.cursorPos, busyCount, brazier, crafting.active ? crafting.progress : 0);
-    torch.update(dt, elapsedTime, params, brazier, busyCount);
-    baitSystem.update(dt, elapsedTime, params, torch.handAnchor, torch.camRight);
+    torch.update(dt, elapsedTime, params, brazier, busyCount, inUiLayer);
+    baitSystem.update(dt, elapsedTime, params, torch.handAnchor, torch.camRight, inUiLayer);
     swarm.update(dt, elapsedTime, params, brazier, torch, baitSystem, sceneProps);
     syncCanvasCursor();
 

@@ -1371,7 +1371,8 @@
           if (!ft.active) continue;
 
           if (ft.location === 'left' || ft.location === 'right') {
-            // Transportando a Tocha Fixa apagada na mão (sempre à esq./dir. do ponteiro e acima do braseiro!)
+            // Oculta o mesh 3D enquanto estiver na camada de interface do baú (aparece acima da janela via overlay!)
+            ft.group.visible = !chestUiOpen;
             if (handAnchor && params && params.interactiveMouse) {
               const sign = ft.location === 'left' ? -1 : 1;
               const tx = handAnchor.x + camR.x * sign * ftSideOff;
@@ -1500,6 +1501,8 @@
           }
 
           if (f.location === 'left' || f.location === 'right') {
+            // Oculta o mesh 3D enquanto estiver na camada de interface do baú (aparece acima da janela via overlay!)
+            f.mesh.visible = !chestUiOpen;
             if (handAnchor && params && params.interactiveMouse) {
               const sign = f.location === 'left' ? -1 : 1;
               const tx = handAnchor.x + camR.x * sign * sideOffset;

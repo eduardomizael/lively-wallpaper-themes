@@ -14,7 +14,13 @@
     <div id="chest-slots" class="chest-slots"></div>
   </div>
 
-  <!-- Ponto discreto do ponteiro quando segurando itens (alinha Mão Esq. / Mão Dir.) -->
+  <!-- Camada flutuante de itens nas mãos acima da janela do baú (enquanto na interface de manipulação) -->
+  <div id="hand-overlay" class="hand-overlay hidden" aria-hidden="true">
+    <div id="hand-overlay-left" class="hand-overlay-item left"></div>
+    <div id="hand-overlay-right" class="hand-overlay-item right"></div>
+  </div>
+
+  <!-- Ponto discreto do ponteiro quando segurando itens (sempre acima da janela do baú) -->
   <div id="pointer-dot" class="pointer-dot hidden" aria-hidden="true"></div>
 
   <!-- Loader circular rústico sem texto para crafting com os dois botões (LMB + RMB) -->

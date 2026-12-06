@@ -734,6 +734,10 @@
           }
         }
 
+        // Enquanto a janela do baú estiver aberta, os itens nas mãos estão na camada de manipulação (acima do cenário),
+        // portanto não entram em contato com os ratos até a janela fechar!
+        const inUiLayer = Boolean(propsSys && propsSys.isChestOpen && propsSys.isChestOpen());
+
         // Coleta tochas acesas (na mão OU no chão), TODOS os itens não-carne carregados nas mãos e tochas apagadas no chão
         const litTorches = [];
         const heldNonMeatItems = []; // { kind: 'torch'|'frag'|'fixedTorch', ref, x, z, attract, hits }
@@ -750,7 +754,7 @@
               rad,
               intensity: t.intensity,
             });
-          } else if ((t.location === 'left' || t.location === 'right') && params.interactiveMouse) {
+          } else if (!inUiLayer && (t.location === 'left' || t.location === 'right') && params.interactiveMouse) {
             const dB = Math.hypot(t.pos.x - brazier.position.x, t.pos.z - brazier.position.z);
             heldNonMeatItems.push({
               kind: 'torch',
@@ -766,9 +770,8 @@
           }
         }
 
-        // Adiciona fragmentos e Tochas Fixas apagadas carregados nas mãos:
-        // Se encostar nos ratos, SEMPRE cai; se a luz apagar (sem tocha acesa), os ratos vão para cima!
-        if (propsSys && params.interactiveMouse) {
+        // Adiciona fragmentos e Tochas Fixas apagadas carregados nas mãos (somente quando no ambiente 3D, fora da UI do baú!)
+        if (!inUiLayer && propsSys && params.interactiveMouse) {
           const frags = propsSys.fragments || [];
           for (let fIdx = 0; fIdx < frags.length; fIdx++) {
             const f = frags[fIdx];
@@ -827,10 +830,9 @@
           }
         }
 
-        // Carne segurada na mão esquerda ou direita:
-        // Se estiver com tocha acesa na outra mão, ratos cercam a borda da luz tentando atacar a carne!
+        // Carne segurada na mão esquerda ou direita (somente no ambiente 3D, fora da UI do baú!)
         const heldMeats = [];
-        if (baitSys && params.interactiveMouse) {
+        if (!inUiLayer && baitSys && params.interactiveMouse) {
           const hNames = ['left', 'right'];
           for (let h = 0; h < 2; h++) {
             const hn = hNames[h];
