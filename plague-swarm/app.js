@@ -214,14 +214,6 @@
         `</svg>`
       );
     }
-    if (type === 'hook_pole') {
-      return (
-        `<svg class="chest-item-svg" width="60" height="50" viewBox="0 0 64 54">` +
-        `<path d="M8 45 L46 15 L49 19 L11 49 Z" fill="#785737" stroke="#2b1c10" stroke-width="1.8"/>` +
-        `<path d="M46 16 Q56 8 56 18 Q56 26 48 25" fill="none" stroke="#534944" stroke-width="3.2" stroke-linecap="round"/>` +
-        `</svg>`
-      );
-    }
     if (type === 'meat') {
       return (
         `<svg class="chest-item-svg" width="46" height="42" viewBox="0 0 48 44">` +
@@ -465,9 +457,20 @@
 
   let elapsedTime = 0;
 
-  // Modo demonstração opcional (?demoCraft) para inspeção visual de tocha fixa + baú melhorado
+  // Modo demonstração opcional (?demoCraft / ?demoItems) para inspeção visual
   if (urlParams.has('demoCraft')) {
     sceneProps.placeFixedTorch(brazierPos.x - 4.4, brazierPos.z + 2.8, true);
+  }
+  if (urlParams.has('demoItems')) {
+    const demoTypes = ['wood', 'coal', 'cloth', 'iron', 'plank', 'iron_plate', 'thick_cloth', 'flare_bundle'];
+    for (let i = 0; i < demoTypes.length; i++) {
+      const f = sceneProps.debugSpawnNearBrazier(demoTypes[i]);
+      const ang = -0.3 + i * 0.52;
+      const dist = 2.75 + (i % 2) * 0.55;
+      f.pos.set(brazierPos.x + Math.cos(ang) * dist, 0.08, brazierPos.z + Math.sin(ang) * dist);
+      f.mesh.position.copy(f.pos);
+      if (i === 2) sceneProps.setHoverHighlight(f.pos.x, f.pos.z, 1.0);
+    }
   }
 
   // Estado de arraste por mão e estado de crafting (LMB + RMB simultâneos)
@@ -564,10 +567,6 @@
     if (pair('coal', 'cloth')) {
       return { id: 'flare_bundle', duration: 1.40, fL, fR };
     }
-    // - Cabo + Placa de Ferro -> Gancho / Haste Longa (alcance extra de coleta!)
-    if (pair('pole', 'iron_plate')) {
-      return { id: 'hook_pole', duration: 1.55, fL, fR };
-    }
     // - Placa de Ferro + Carvão -> Mini-Pira (segundo foco de luz no chão!)
     if (pair('iron_plate', 'coal')) {
       return { id: 'mini_pyre', duration: 1.65, fL, fR };
@@ -658,15 +657,44 @@
       }
     }
 
-    const extraReach = sceneProps.hasHookPoleInHand() ? 2.4 : 0.0;
-    hoveringProp =
-      Boolean(torch.hitTestGroundTorch(hit.x, hit.z, extraReach)) ||
-      Boolean(sceneProps.hitTestGroundFixedTorch(hit.x, hit.z)) ||
-      Boolean(sceneProps.hitTestGroundFragment(hit.x, hit.z, extraReach)) ||
-      Boolean(baitSystem.hitTestGroundMeat(hit.x, hit.z)) ||
-      sceneProps.hitTestHangingMeat(raycaster, hit) ||
-      (!brazier.isEmber() && sceneProps.hitTestChest(raycaster, hit)) ||
-      (brazier.isEmber() && Math.hypot(hit.x - brazierPos.x, hit.z - brazierPos.z) < 1.65);
+    // Detecta o item exato sob o ponteiro e acende uma aura sutil no chão embaixo dele!
+    hoveringProp = false;
+    if (!sceneProps.isChestOpen() && getHandsBusyCount() < 2) {
+      const hTorch = torch.hitTestGroundTorch(hit.x, hit.z);
+      const hFixed = !hTorch ? sceneProps.hitTestGroundFixedTorch(hit.x, hit.z) : null;
+      const hFrag = !hTorch && !hFixed ? sceneProps.hitTestGroundFragment(hit.x, hit.z) : null;
+      const hMeat = !hTorch && !hFixed && !hFrag ? baitSystem.hitTestGroundMeat(hit.x, hit.z) : null;
+      const hHang = !hTorch && !hFixed && !hFrag && !hMeat && sceneProps.hitTestHangingMeat(raycaster, hit);
+      const hChest = !hTorch && !hFixed && !hFrag && !hMeat && !hHang && (!brazier.isEmber() || params.debugChestAlwaysOpen) && sceneProps.hitTestChest(raycaster, hit);
+      const hEmber = !hTorch && !hFixed && !hFrag && !hMeat && !hHang && !hChest && brazier.isEmber() && Math.hypot(hit.x - brazierPos.x, hit.z - brazierPos.z) < 1.65;
+
+      if (hTorch) {
+        hoveringProp = true;
+        sceneProps.setHoverHighlight(hTorch.pos.x, hTorch.pos.z, 1.05);
+      } else if (hFixed) {
+        hoveringProp = true;
+        sceneProps.setHoverHighlight(hFixed.pos.x, hFixed.pos.z, 1.05);
+      } else if (hFrag) {
+        hoveringProp = true;
+        sceneProps.setHoverHighlight(hFrag.pos.x, hFrag.pos.z, 0.92);
+      } else if (hMeat) {
+        hoveringProp = true;
+        sceneProps.setHoverHighlight(hMeat.x, hMeat.z, 0.95);
+      } else if (hHang) {
+        hoveringProp = true;
+        sceneProps.setHoverHighlight(sceneProps.rackPos.x - 0.24, sceneProps.rackPos.z + 0.02, 1.25);
+      } else if (hChest) {
+        hoveringProp = true;
+        sceneProps.setHoverHighlight(sceneProps.chestPos.x, sceneProps.chestPos.z, 1.35);
+      } else if (hEmber) {
+        hoveringProp = true;
+        sceneProps.setHoverHighlight(brazierPos.x, brazierPos.z, 1.45);
+      } else {
+        sceneProps.clearHoverHighlight();
+      }
+    } else {
+      sceneProps.clearHoverHighlight();
+    }
     syncCanvasCursor();
   });
 
@@ -728,11 +756,11 @@
     }
 
     // Mão vazia:
-    // 1. Prioridade absoluta para itens no chão (com alcance estendido se segurando o Gancho na outra mão!)
-    const extraReach = sceneProps.hasHookPoleInHand() ? 2.4 : 0.0;
-    const groundTorch = torch.hitTestGroundTorch(hit.x, hit.z, extraReach);
+    // 1. Prioridade absoluta para itens no chão (tocha, tocha fixa apagada, fragmento ou carne)
+    const groundTorch = torch.hitTestGroundTorch(hit.x, hit.z);
     if (groundTorch) {
       torch.pickUpTorch(groundTorch, hand);
+      sceneProps.clearHoverHighlight();
       syncCanvasCursor();
       return;
     }
@@ -741,11 +769,12 @@
     const groundFixedTorch = sceneProps.hitTestGroundFixedTorch(hit.x, hit.z);
     if (groundFixedTorch) {
       sceneProps.pickUpFixedTorch(groundFixedTorch, hand);
+      sceneProps.clearHoverHighlight();
       syncCanvasCursor();
       return;
     }
 
-    const groundFrag = sceneProps.hitTestGroundFragment(hit.x, hit.z, extraReach);
+    const groundFrag = sceneProps.hitTestGroundFragment(hit.x, hit.z);
     if (groundFrag) {
       sceneProps.pickUpFragment(groundFrag, hand);
       syncCanvasCursor();
@@ -1085,7 +1114,6 @@
       spawnThickCloth: () => sceneProps.debugSpawnNearBrazier('thick_cloth'),
       spawnDenseCoal: () => sceneProps.debugSpawnNearBrazier('dense_coal'),
       spawnFlare: () => sceneProps.debugSpawnNearBrazier('flare_bundle'),
-      spawnHook: () => sceneProps.debugSpawnNearBrazier('hook_pole'),
       forceBorderFrag: () => sceneProps.debugForceBorderSpawn(brazier.effectiveRadius),
       fillChest: () => sceneProps.debugFillChest(),
       upgradeChest: () => sceneProps.upgradeChest(),
@@ -1117,7 +1145,6 @@
     fSpawn.add(debugActions, 'spawnThickCloth').name('+ Pano Grosso (perto)');
     fSpawn.add(debugActions, 'spawnDenseCoal').name('+ Carvão Denso (perto)');
     fSpawn.add(debugActions, 'spawnFlare').name('+ Estopim (perto)');
-    fSpawn.add(debugActions, 'spawnHook').name('+ Gancho (perto)');
     fSpawn.add(debugActions, 'forceBorderFrag').name('Forçar Entrada das Bordas');
     fSpawn.add(debugActions, 'fillChest').name('Encher Baú (Misto)');
     fSpawn.add(debugActions, 'upgradeChest').name('Upgrade Baú (6 → 9 → 12)');
@@ -1232,7 +1259,7 @@
           } else if (
             rec.id === 'pole' || rec.id === 'plank' || rec.id === 'iron_plate' ||
             rec.id === 'thick_cloth' || rec.id === 'dense_coal' ||
-            rec.id === 'flare_bundle' || rec.id === 'hook_pole'
+            rec.id === 'flare_bundle'
           ) {
             sceneProps.consumeFragment(rec.fL);
             sceneProps.consumeFragment(rec.fR);

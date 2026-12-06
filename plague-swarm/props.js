@@ -563,11 +563,64 @@
       0.022, 0.014, 0.022
     );
     meatStickGeom.rotateZ(Math.PI / 2);
-    const hookPoleGeom = torchApi.roughenGeometry(
-      new THREE.CylinderGeometry(0.046, 0.055, 1.48, 8, 8),
-      0.012, 0.010, 0.012
-    );
-    hookPoleGeom.rotateZ(Math.PI / 2);
+
+    // Materiais de detalhe foscos para deixar cada item 3D inconfundível no chão!
+    const woodCutMat = new THREE.MeshStandardMaterial({
+      color: 0xd4b68c,
+      roughness: 0.94,
+      metalness: 0.0,
+    });
+    const rustSpotMat = new THREE.MeshStandardMaterial({
+      color: 0x7a4224,
+      roughness: 0.94,
+      metalness: 0.14,
+    });
+    const emberTipMat = new THREE.MeshBasicMaterial({ color: 0xff8c2a });
+    const coalEmberMat = new THREE.MeshStandardMaterial({
+      color: 0x241614,
+      emissive: new THREE.Color(0x4a1608),
+      emissiveIntensity: 0.35,
+      roughness: 0.95,
+      metalness: 0.0,
+    });
+    const smallRivetGeom = new THREE.CylinderGeometry(0.028, 0.028, 0.04, 6);
+    const smallCapGeom = new THREE.CylinderGeometry(0.054, 0.054, 0.03, 7);
+    smallCapGeom.rotateZ(Math.PI / 2);
+    const cordRingGeom = new THREE.TorusGeometry(0.14, 0.018, 5, 10);
+    const poleRingGeom = new THREE.TorusGeometry(0.062, 0.014, 5, 8);
+    const meatChunkGeom = torchApi.roughenGeometry(new THREE.DodecahedronGeometry(0.18, 1), 0.045, 0.035, 0.045);
+
+    // Aura/brilho sutil no chão ao passar o mouse sobre qualquer item pegável!
+    const auraCanvas = document.createElement('canvas');
+    auraCanvas.width = auraCanvas.height = 128;
+    const aCtx = auraCanvas.getContext('2d');
+    const aGrad = aCtx.createRadialGradient(64, 64, 8, 64, 64, 60);
+    aGrad.addColorStop(0.0, 'rgba(255, 224, 172, 0.38)');
+    aGrad.addColorStop(0.55, 'rgba(245, 198, 130, 0.24)');
+    aGrad.addColorStop(0.76, 'rgba(255, 214, 152, 0.52)');
+    aGrad.addColorStop(0.88, 'rgba(240, 180, 105, 0.16)');
+    aGrad.addColorStop(1.0, 'rgba(240, 180, 105, 0.0)');
+    aCtx.fillStyle = aGrad;
+    aCtx.fillRect(0, 0, 128, 128);
+    const auraTex = new THREE.CanvasTexture(auraCanvas);
+
+    const hoverAuraMat = new THREE.MeshBasicMaterial({
+      map: auraTex,
+      transparent: true,
+      opacity: 0.0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -4,
+      polygonOffsetUnits: -4,
+    });
+    const hoverAuraMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.45, 1.45), hoverAuraMat);
+    hoverAuraMesh.rotation.x = -Math.PI / 2;
+    hoverAuraMesh.position.set(0, 0.028, 0);
+    hoverAuraMesh.visible = false;
+    scene.add(hoverAuraMesh);
+    let hoverAuraActive = false;
+    let hoverAuraScale = 1.0;
 
     // =========================================================================
     // 3A. ESTOPINS / TROUXAS INCENDIÁRIAS ATIVAS NO CHÃO (Carvão + Trapo)
@@ -816,17 +869,15 @@
     const fragments = [];
     for (let i = 0; i < MAX_FRAGMENTS; i++) {
       const type = i % 2 === 0 ? 'wood' : 'coal';
-      const mesh = new THREE.Mesh(type === 'wood' ? woodFragGeom : coalFragGeom, type === 'wood' ? woodFragMat : coalFragMat);
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
+      const mesh = new THREE.Group();
       mesh.visible = false;
       scene.add(mesh);
 
       fragments.push({
         id: i,
-        type, // 'wood' | 'coal'
+        type, // 'wood' | 'coal' | ...
         mesh,
-        location: 'inactive', // 'inactive' | 'ground' | 'left' | 'right' | 'thrown' | 'to_chest' | 'to_brazier'
+        location: 'inactive', // 'inactive' | 'ground' | 'left' | 'right' | 'thrown' | 'to_chest' | 'to_brazier' | 'entering'
         potency: 1.0, // sorteado em range variável (0.60 .. 1.45)
         pos: new THREE.Vector3(0, 0.1, 0),
         startPos: new THREE.Vector3(0, 1.5, 0),
@@ -847,53 +898,99 @@
       });
     }
 
+    function addPart(parent, geom, mat, px, py, pz, rx, ry, rz, sx, sy, sz) {
+      const m = new THREE.Mesh(geom, mat);
+      m.position.set(px || 0, py || 0, pz || 0);
+      if (rx || ry || rz) m.rotation.set(rx || 0, ry || 0, rz || 0);
+      if (sx !== undefined) m.scale.set(sx, sy !== undefined ? sy : sx, sz !== undefined ? sz : sx);
+      m.castShadow = true;
+      m.receiveShadow = true;
+      parent.add(m);
+      return m;
+    }
+
     function applyFragmentVisual(f, type, potency) {
       f.type = type;
       f.potency = potency;
-      if (type === 'wood') {
-        f.mesh.geometry = woodFragGeom;
-        f.mesh.material = woodFragMat;
-      } else if (type === 'coal') {
-        f.mesh.geometry = coalFragGeom;
-        f.mesh.material = coalFragMat;
-      } else if (type === 'cloth') {
-        f.mesh.geometry = clothFragGeom;
-        f.mesh.material = clothFragMat;
-      } else if (type === 'pole') {
-        f.mesh.geometry = poleFragGeom;
-        f.mesh.material = woodFragMat;
-      } else if (type === 'iron_plate') {
-        f.mesh.geometry = ironPlateGeom;
-        f.mesh.material = ironFragMat;
-      } else if (type === 'plank') {
-        f.mesh.geometry = plankGeom;
-        f.mesh.material = woodFragMat;
-      } else if (type === 'thick_cloth') {
-        f.mesh.geometry = thickClothGeom;
-        f.mesh.material = clothFragMat;
-      } else if (type === 'dense_coal') {
-        f.mesh.geometry = denseCoalGeom;
-        f.mesh.material = coalFragMat;
-      } else if (type === 'flare_bundle') {
-        f.mesh.geometry = flareBundleGeom;
-        f.mesh.material = flareBundleMat;
-      } else if (type === 'meat_stick') {
-        f.mesh.geometry = meatStickGeom;
-        f.mesh.material = meatStickMat;
-        f.stickLife = 11.0 + Math.random() * 6.0;
-      } else if (type === 'hook_pole') {
-        f.mesh.geometry = hookPoleGeom;
-        f.mesh.material = ironFragMat;
-      } else {
-        f.mesh.geometry = ironFragGeom;
-        f.mesh.material = ironFragMat;
+      // Limpa o modelo composto anterior
+      while (f.mesh.children.length > 0) {
+        f.mesh.remove(f.mesh.children[0]);
       }
+
+      if (type === 'wood') {
+        // 2 torinhas de lenha cruzadas com pontas cortadas claras (inconfundível!)
+        addPart(f.mesh, woodFragGeom, woodFragMat, 0, 0.03, 0, 0, 0.22, 0, 1.08, 1.05, 1.05);
+        addPart(f.mesh, woodFragGeom, woodFragMat, 0.02, 0.07, 0.03, 0.12, -0.52, 0.08, 0.88, 0.90, 0.90);
+        addPart(f.mesh, smallCapGeom, woodCutMat, 0.29, 0.03, -0.06, 0, 0.22, 0, 1.0, 1.0, 1.0);
+        addPart(f.mesh, smallCapGeom, woodCutMat, -0.29, 0.03, 0.06, 0, 0.22, 0, 0.9, 0.9, 0.9);
+      } else if (type === 'coal') {
+        // Aglomerado de 3 pedras facetadas pretas com micro-brasa fosca no núcleo
+        addPart(f.mesh, coalFragGeom, coalFragMat, 0, 0.04, 0, 0.2, 0.5, 0.1, 1.12, 0.88, 1.08);
+        addPart(f.mesh, coalFragGeom, coalEmberMat, 0.14, 0.02, 0.09, 0.8, 1.1, 0.4, 0.72, 0.65, 0.72);
+        addPart(f.mesh, coalFragGeom, coalFragMat, -0.12, 0.02, -0.08, 0.4, 2.0, 0.3, 0.66, 0.60, 0.68);
+      } else if (type === 'cloth') {
+        // Tecido rasgado bege-estopa em 2 camadas dobradas + tira pendente (alto contraste no piso!)
+        addPart(f.mesh, clothFragGeom, clothFragMat, 0, 0.02, 0, 0, 0.18, 0.05, 1.15, 0.95, 1.12);
+        addPart(f.mesh, clothFragGeom, clothFragMat, 0.05, 0.065, -0.02, 0.06, -0.35, -0.08, 0.82, 0.85, 0.78);
+        addPart(f.mesh, clothFragGeom, clothFragMat, -0.22, 0.015, 0.10, 0, 0.65, 0, 0.55, 0.45, 0.32);
+      } else if (type === 'iron') {
+        // Sucata metálica em formato de L (cantoneira) com ferrugem e rebites!
+        addPart(f.mesh, ironFragGeom, ironFragMat, 0, 0.03, 0, 0, 0.1, 0, 1.15, 1.1, 1.05);
+        addPart(f.mesh, ironFragGeom, ironFragMat, 0.16, 0.04, 0.16, 0, Math.PI / 2 + 0.12, 0, 0.75, 1.05, 0.95);
+        addPart(f.mesh, ironFragGeom, rustSpotMat, -0.04, 0.055, 0.01, 0, 0.1, 0, 0.42, 0.45, 0.55);
+        addPart(f.mesh, smallRivetGeom, rustedIronMat, -0.16, 0.06, 0.02, 0, 0, 0, 1.1);
+        addPart(f.mesh, smallRivetGeom, rustedIronMat, 0.16, 0.06, 0.22, 0, 0, 0, 1.1);
+      } else if (type === 'pole') {
+        // Haste longa com 2 anéis de corda amarrados nas pontas
+        addPart(f.mesh, poleFragGeom, woodFragMat, 0, 0.05, 0, 0, 0, 0, 1.05, 1.05, 1.05);
+        addPart(f.mesh, poleRingGeom, ropeMat, -0.45, 0.05, 0, 0, Math.PI / 2, 0, 1.0);
+        addPart(f.mesh, poleRingGeom, ropeMat, 0.45, 0.05, 0, 0, Math.PI / 2, 0, 1.0);
+      } else if (type === 'plank') {
+        // Prancha larga de madeira com 2 travessas/pregos enferrujados
+        addPart(f.mesh, plankGeom, woodFragMat, 0, 0.04, 0, 0, 0, 0, 1.08, 1.0, 1.08);
+        addPart(f.mesh, smallRivetGeom, rustedIronMat, -0.38, 0.075, -0.09, 0, 0, 0, 1.0);
+        addPart(f.mesh, smallRivetGeom, rustedIronMat, -0.38, 0.075, 0.09, 0, 0, 0, 1.0);
+        addPart(f.mesh, smallRivetGeom, rustedIronMat, 0.38, 0.075, -0.09, 0, 0, 0, 1.0);
+        addPart(f.mesh, smallRivetGeom, rustedIronMat, 0.38, 0.075, 0.09, 0, 0, 0, 1.0);
+      } else if (type === 'iron_plate') {
+        // Chapa larga de ferro com 4 rebites nos cantos e mancha de ferrugem
+        addPart(f.mesh, ironPlateGeom, ironFragMat, 0, 0.04, 0, 0, 0, 0, 1.1, 1.0, 1.1);
+        addPart(f.mesh, ironPlateGeom, rustSpotMat, 0.04, 0.065, -0.02, 0, 0.2, 0, 0.45, 0.35, 0.45);
+        for (let sx = -1; sx <= 1; sx += 2) {
+          for (let sz = -1; sz <= 1; sz += 2) {
+            addPart(f.mesh, smallRivetGeom, rustedIronMat, sx * 0.23, 0.078, sz * 0.16, 0, 0, 0, 1.15);
+          }
+        }
+      } else if (type === 'thick_cloth') {
+        // Rolo grosso de pano amarrado com 2 voltas de corda
+        addPart(f.mesh, thickClothGeom, clothFragMat, 0, 0.12, 0, 0, 0, 0, 1.1, 1.1, 1.1);
+        addPart(f.mesh, cordRingGeom, ropeMat, -0.10, 0.12, 0, 0, Math.PI / 2, 0, 1.15);
+        addPart(f.mesh, cordRingGeom, ropeMat, 0.10, 0.12, 0, 0, Math.PI / 2, 0, 1.15);
+      } else if (type === 'dense_coal') {
+        // Bloco grande compacto de carvão com fissuras de brasa profunda
+        addPart(f.mesh, denseCoalGeom, coalFragMat, 0, 0.11, 0, 0.2, 0.4, 0.1, 1.12, 0.92, 1.12);
+        addPart(f.mesh, denseCoalGeom, coalEmberMat, 0.08, 0.09, 0.06, 0.7, 1.2, 0.3, 0.72, 0.65, 0.72);
+      } else if (type === 'flare_bundle') {
+        // Trouxa redonda amarrada em cruz + pavio com brasa viva na ponta!
+        addPart(f.mesh, flareBundleGeom, flareBundleMat, 0, 0.12, 0, 0, 0, 0, 1.12);
+        addPart(f.mesh, cordRingGeom, ropeMat, 0, 0.12, 0, Math.PI / 2, 0, 0, 1.32);
+        addPart(f.mesh, cordRingGeom, ropeMat, 0, 0.12, 0, 0, Math.PI / 2, 0, 1.32);
+        addPart(f.mesh, smallCapGeom, emberTipMat, 0.02, 0.30, 0, 0, 0, Math.PI / 2, 0.95);
+      } else if (type === 'meat_stick') {
+        // Haste longa de madeira com um pedaço irregular de carne crua escura espetado na ponta!
+        addPart(f.mesh, poleFragGeom, woodFragMat, -0.12, 0.06, 0, 0, 0, 0, 1.0);
+        addPart(f.mesh, meatChunkGeom, meatStickMat, 0.48, 0.08, 0, 0.3, 0.5, 0.2, 1.22, 0.95, 1.05);
+        f.stickLife = 11.0 + Math.random() * 6.0;
+      } else {
+        addPart(f.mesh, ironFragGeom, ironFragMat, 0, 0.03, 0);
+      }
+
       const fixedScale =
         type === 'pole' || type === 'iron_plate' || type === 'plank' ||
         type === 'thick_cloth' || type === 'dense_coal' || type === 'flare_bundle' ||
-        type === 'meat_stick' || type === 'hook_pole';
-      const sc = fixedScale ? 1.0 : (0.80 + (potency - 0.60) * 0.56);
-      f.mesh.scale.set(sc, sc * (type === 'coal' ? 0.82 : 1.0), sc);
+        type === 'meat_stick';
+      const sc = fixedScale ? 1.0 : (0.85 + (potency - 0.60) * 0.56);
+      f.mesh.scale.set(sc, sc, sc);
     }
 
     function spawnFragmentAt(f, x, z) {
@@ -1135,13 +1232,16 @@
         return true;
       },
 
-      // Verifica se o jogador está segurando o Gancho ('hook_pole') em alguma mão (aumenta alcance de coleta!)
-      hasHookPoleInHand() {
-        for (let i = 0; i < fragments.length; i++) {
-          const f = fragments[i];
-          if ((f.location === 'left' || f.location === 'right') && f.type === 'hook_pole') return true;
-        }
-        return false;
+      // Aura sutil no chão sob o item que está sob o ponteiro do mouse!
+      setHoverHighlight(x, z, scale) {
+        hoverAuraActive = true;
+        hoverAuraScale = scale || 1.0;
+        hoverAuraMesh.position.set(x, 0.028, z);
+        hoverAuraMesh.visible = true;
+      },
+
+      clearHoverHighlight() {
+        hoverAuraActive = false;
       },
 
       // Cria um fragmento fabricado (ex: Cabo = Madeira + Madeira) direto em uma das mãos!
@@ -1468,9 +1568,9 @@
         return null;
       },
 
-      hitTestGroundFragment(worldX, worldZ, extraReach) {
+      hitTestGroundFragment(worldX, worldZ) {
         let best = null;
-        let bestDist = 0.92 + (extraReach || 0);
+        let bestDist = 1.08;
         for (let i = 0; i < fragments.length; i++) {
           const f = fragments[i];
           if (f.location !== 'ground' && f.location !== 'entering') continue;
@@ -1544,6 +1644,18 @@
       },
 
       update(dt, time, params, cursorPos, handsBusyCount, brazier, craftingProgress) {
+        // 0. Pulso suave da aura de hover no item sob o ponteiro
+        if (hoverAuraActive) {
+          const pulse = 0.94 + 0.08 * Math.sin(time * 6.2);
+          hoverAuraMesh.scale.set(hoverAuraScale * pulse, hoverAuraScale * pulse, 1);
+          hoverAuraMat.opacity += (0.58 - hoverAuraMat.opacity) * Math.min(1.0, dt * 14.0);
+        } else if (hoverAuraMesh.visible) {
+          hoverAuraMat.opacity = Math.max(0, hoverAuraMat.opacity - dt * 6.0);
+          if (hoverAuraMat.opacity <= 0.01) {
+            hoverAuraMesh.visible = false;
+          }
+        }
+
         // 1. Pêndulo da carne pendurada no poste alto
         const springAcc = -10.0 * meatSwingAng - 2.3 * meatSwingVel;
         meatSwingVel += springAcc * dt;

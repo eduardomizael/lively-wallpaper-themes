@@ -87,14 +87,13 @@ Documentação completa das mecânicas interativas, comportamento da horda e com
 | **Carvão** (`coal`) | Trazido pelos ratos / Baú | Combustível duradouro no braseiro; crafting |
 | **Trapo** (`cloth`) | Raro — trazido pelos ratos / Baú | Crafting de tochas, pano grosso e estopim |
 | **Ferro** (`iron`) | Raro — trazido pelos ratos / Baú | Upgrade do baú, placas de ferro e lampião (*não queima*) |
-| **Cabo** (`pole`) | `Madeira + Madeira` | Base de Tábua, Tocha Fixa, Vara com Carne e Gancho |
+| **Cabo** (`pole`) | `Madeira + Madeira` | Base de Tábua, Tocha Fixa e Vara com Carne |
 | **Tábua** (`plank`) | `Cabo + Cabo` | Upgrade do Baú Nível 3 (ou combustível forte) |
-| **Placa de Ferro** (`iron_plate`) | `Ferro + Ferro` | Upgrade do Baú Nível 3, Upgrade do Braseiro, Gancho e Mini-Pira |
+| **Placa de Ferro** (`iron_plate`) | `Ferro + Ferro` | Upgrade do Baú Nível 3, Upgrade do Braseiro e Mini-Pira |
 | **Pano Grosso** (`thick_cloth`) | `Trapo + Trapo` | Evolui Tocha Comum → Tocha Maior e Tocha Fixa → Tocha Fixa Melhorada |
 | **Bloco de Carvão Denso** (`dense_coal`) | `Carvão + Carvão` | Combustível premium (1 slot no baú, altíssima duração) |
 | **Estopim** (`flare_bundle`) | `Carvão + Trapo` | Arremessável longe no escuro; cria clareira brilhante temporária (~6s) |
 | **Vara com Carne** (`meat_stick`) | `Cabo + Carne` | Atrai e conduz a horda por um tempo até quebrar e derrubar a carne no chão |
-| **Gancho** (`hook_pole`) | `Cabo + Placa de Ferro` | Segurado em uma mão, aumenta o alcance da outra mão para puxar itens de longe |
 | **Mini-Pira** (`mini_pyre`) | `Placa de Ferro + Carvão` | Pousa baixa no chão; acende com tocha acesa, afasta bem os ratos e pode ser alimentada |
 
 ### Como combinar
@@ -113,7 +112,6 @@ Segure **1 item em cada mão** e pressione **ambos os botões do mouse (`LMB + R
 | **Carvão** | **Carvão** | Em qualquer lugar | **Bloco de Carvão Denso** (`dense_coal`) |
 | **Carvão** | **Trapo** | Em qualquer lugar | **Estopim / Trouxa Incendiária** (`flare_bundle`) |
 | **Cabo** | **Carne** | Em qualquer lugar | **Vara com Carne na ponta** (`meat_stick`) |
-| **Cabo** | **Placa de Ferro** | Em qualquer lugar | **Gancho / Haste Longa** (`hook_pole`) |
 | **Placa de Ferro** | **Carvão** | Em qualquer lugar | **Mini-Pira** (`mini_pyre` — pousa no chão ao soltar) |
 | **Cabo** | **Tocha Comum** | Em qualquer lugar | **Tocha Fixa** (alta, luz difusa longa, movível só apagada) |
 | **Tocha Fixa** *(apagada)* | **Pano Grosso** | Em qualquer lugar | **Tocha Fixa Melhorada** (mesma luz, duração ~1,85x maior) |
