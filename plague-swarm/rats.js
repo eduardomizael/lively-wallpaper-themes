@@ -677,6 +677,10 @@
 
     initRats();
 
+    let prevHoldingLitTorch = false;
+    let prevHeldCount = 0;
+    let ratReactionDelay = 0.0;
+
     return {
       ratMesh,
       eyeMesh,
@@ -734,9 +738,45 @@
           }
         }
 
+        // Tempo de reação humano dos ratos:
+        // - Quando o fogo da tocha acaba de apagar: ~0.85s antes do bote
+        // - Quando o jogador acaba de pegar um objeto: ~0.72s para puxar a mão perto dos ratos
+        if (prevHoldingLitTorch && !holdingLitTorch) {
+          ratReactionDelay = Math.max(ratReactionDelay, 0.85);
+        }
+        prevHoldingLitTorch = holdingLitTorch;
+
         // Enquanto a janela do baú estiver aberta, os itens nas mãos estão na camada de manipulação (acima do cenário),
         // portanto não entram em contato com os ratos até a janela fechar!
         const inUiLayer = Boolean(propsSys && propsSys.isChestOpen && propsSys.isChestOpen());
+
+        // Conta quantos itens estão atualmente nas mãos para detectar o momento exato em que algo é pego
+        let curHeldCount = 0;
+        for (let tIdx = 0; tIdx < allTorches.length; tIdx++) {
+          if (allTorches[tIdx].location === 'left' || allTorches[tIdx].location === 'right') curHeldCount++;
+        }
+        if (propsSys) {
+          const frags = propsSys.fragments || [];
+          for (let fIdx = 0; fIdx < frags.length; fIdx++) {
+            if (frags[fIdx].location === 'left' || frags[fIdx].location === 'right') curHeldCount++;
+          }
+          const fts = propsSys.fixedTorches || [];
+          for (let ftIdx = 0; ftIdx < fts.length; ftIdx++) {
+            if (fts[ftIdx].active && (fts[ftIdx].location === 'left' || fts[ftIdx].location === 'right')) curHeldCount++;
+          }
+        }
+        if (baitSys) {
+          if (baitSys.holding.left) curHeldCount++;
+          if (baitSys.holding.right) curHeldCount++;
+        }
+        if (!inUiLayer && curHeldCount > prevHeldCount) {
+          ratReactionDelay = Math.max(ratReactionDelay, 0.72);
+        }
+        prevHeldCount = curHeldCount;
+        if (ratReactionDelay > 0) {
+          ratReactionDelay = Math.max(0, ratReactionDelay - dt);
+        }
+        const canReactNow = ratReactionDelay <= 0.001;
 
         // Coleta tochas acesas (na mão OU no chão), TODOS os itens não-carne carregados nas mãos e tochas apagadas no chão
         const litTorches = [];
@@ -943,19 +983,21 @@
           az += Math.sin(jitterAngle[i]) * 2.6;
 
           // Itens carregados na mão (tocha apagada, fragmento, tocha fixa apagada):
-          // Se a luz apagar (attract=true), os ratos vão para cima; e se encostarem, SEMPRE derrubam!
-          for (let u = 0; u < heldNonMeatItems.length; u++) {
-            const it = heldNonMeatItems[u];
-            const dxU = it.x - x;
-            const dzU = it.z - z;
-            const dU = Math.hypot(dxU, dzU) || 0.001;
-            if (it.attract && dU < 9.0) {
-              const rush = 26.0 * (1.0 - dU / 9.0) + 6.5;
-              ax += (dxU / dU) * rush;
-              az += (dzU / dU) * rush;
-            }
-            if (dU < 0.86) {
-              it.hits++;
+          // Respeita o tempo de reação dos ratos (canReactNow) ao pegar algo ou quando o fogo apaga!
+          if (canReactNow) {
+            for (let u = 0; u < heldNonMeatItems.length; u++) {
+              const it = heldNonMeatItems[u];
+              const dxU = it.x - x;
+              const dzU = it.z - z;
+              const dU = Math.hypot(dxU, dzU) || 0.001;
+              if (it.attract && dU < 8.5) {
+                const rush = 19.5 * (1.0 - dU / 8.5) + 4.8;
+                ax += (dxU / dU) * rush;
+                az += (dzU / dU) * rush;
+              }
+              if (dU < 0.72) {
+                it.hits++;
+              }
             }
           }
 
@@ -983,11 +1025,11 @@
             const dM = Math.hypot(dxM, dzM) || 0.001;
             if (dM < hm.attractRad) {
               const pullM = holdingLitTorch
-                ? (22.0 * (1.0 - dM / hm.attractRad) + 5.5)
-                : (14.0 * (1.0 - dM / hm.attractRad) + 2.5);
+                ? (20.0 * (1.0 - dM / hm.attractRad) + 4.5)
+                : (13.0 * (1.0 - dM / hm.attractRad) + 2.2);
               ax += (dxM / dM) * pullM;
               az += (dzM / dM) * pullM;
-              if (dM < 0.85) {
+              if (canReactNow && dM < 0.72) {
                 hm.hits++;
               }
             }
@@ -1289,10 +1331,10 @@
           matArray[mOff + 15] = 1.0;
         }
 
-        // Se os ratos encostaram em QUALQUER item carregado na mão, derrubam no chão imediatamente!
+        // Se os ratos encostaram em QUALQUER item carregado na mão (após a janela de reação), derrubam no chão!
         for (let u = 0; u < heldNonMeatItems.length; u++) {
           const it = heldNonMeatItems[u];
-          if (it.hits >= 1) {
+          if (it.hits >= 2) {
             if (it.kind === 'torch') {
               torchSys.knockOutOfHand(it.ref);
             } else if (it.kind === 'frag' && propsSys) {
@@ -1328,9 +1370,9 @@
           }
         }
 
-        // Se a carne segurada na mão encostou nos ratos, ela cai imediatamente no chão!
+        // Se a carne segurada na mão encostou nos ratos (após a janela de reação), ela cai no chão!
         for (let m = 0; m < heldMeats.length; m++) {
-          if (heldMeats[m].hits >= 1) {
+          if (heldMeats[m].hits >= 2) {
             baitSys.dropHeldMeat(heldMeats[m].hand);
           }
         }
