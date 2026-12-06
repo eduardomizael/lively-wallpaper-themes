@@ -417,6 +417,33 @@
       group.add(torchProp);
       torchProp.add(createTorchModel(clothMat));
 
+      // Gaiola de ferro enferrujado do Lampião (visível apenas quando tier === 'lantern')
+      const lanternCage = new THREE.Group();
+      lanternCage.visible = false;
+      const cageIronMat = new THREE.MeshStandardMaterial({
+        color: 0x342c27,
+        roughness: 0.86,
+        metalness: 0.36,
+      });
+      const botRing = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.022, 6, 12), cageIronMat);
+      botRing.rotation.x = Math.PI / 2;
+      botRing.position.y = -0.10;
+      lanternCage.add(botRing);
+      const topRing = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.022, 6, 12), cageIronMat);
+      topRing.rotation.x = Math.PI / 2;
+      topRing.position.y = 0.34;
+      lanternCage.add(topRing);
+      const capCone = new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.16, 8), cageIronMat);
+      capCone.position.y = 0.42;
+      lanternCage.add(capCone);
+      for (let c = 0; c < 4; c++) {
+        const ang = (c / 4) * Math.PI * 2;
+        const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.46, 5), cageIronMat);
+        bar.position.set(Math.cos(ang) * 0.22, 0.12, Math.sin(ang) * 0.22);
+        lanternCage.add(bar);
+      }
+      torchProp.add(lanternCage);
+
       const tipAnchor = new THREE.Object3D();
       tipAnchor.position.set(0, 0.14, 0);
       torchProp.add(tipAnchor);
@@ -496,6 +523,7 @@
         id,
         group,
         torchProp,
+        lanternCage,
         clothMat,
         tipAnchor,
         burnShell,
@@ -512,7 +540,8 @@
         light,
 
         // Estado físico e de combustão
-        location: 'ground', // 'ground' | 'left' | 'right' | 'thrown'
+        tier: 'common',     // 'common' | 'large' | 'lantern'
+        location: 'ground', // 'ground' | 'left' | 'right' | 'thrown' | 'consumed'
         burnState: 'out',   // 'burning' | 'dying' | 'out'
         ratContaminated: false, // true quando ratos passaram por cima (inutilizada para pederneira até voltar ao braseiro!)
         pos: new THREE.Vector3(sp.x, 0.11, sp.z),
@@ -554,10 +583,10 @@
       if (!t) return;
       t.burnState = 'burning';
       t.ratContaminated = false;
-      t.burnDuration = rollRandomRange(baseBurnDuration, durationVariancePct, 5.0);
+      const tierDurMult = t.tier === 'lantern' ? 2.25 : (t.tier === 'large' ? 1.75 : 1.0);
+      t.burnDuration = rollRandomRange(baseBurnDuration * tierDurMult, durationVariancePct, 5.0);
       t.burnTimer = t.burnDuration;
-      // Tempo da fase "apagando" também é sorteado independentemente!
-      t.dyingDuration = rollRandomRange(baseDyingDuration, Math.min(70, durationVariancePct + 10), 2.2);
+      t.dyingDuration = rollRandomRange(baseDyingDuration * (t.tier === 'common' ? 1.0 : 1.4), Math.min(70, durationVariancePct + 10), 2.2);
       t.dyingTimer = t.dyingDuration;
       t.windStress = 0;
 
@@ -655,9 +684,9 @@
         return null;
       },
 
-      hitTestGroundTorch(worldX, worldZ) {
+      hitTestGroundTorch(worldX, worldZ, extraReach) {
         let best = null;
-        let bestDist = 1.08;
+        let bestDist = 1.08 + (extraReach || 0);
         for (let i = 0; i < torches.length; i++) {
           const t = torches[i];
           if (t.location !== 'ground') continue;
@@ -668,6 +697,28 @@
           }
         }
         return best;
+      },
+
+      // Evolui uma tocha na mão: 'common' -> 'large' (Tocha Maior) -> 'lantern' (Lampião)
+      upgradeTorchTier(t, newTier) {
+        if (!t) return false;
+        t.tier = newTier;
+        if (newTier === 'large') {
+          t.torchProp.scale.set(1.16, 1.10, 1.16);
+          t.lanternCage.visible = false;
+        } else if (newTier === 'lantern') {
+          t.torchProp.scale.set(1.06, 1.02, 1.06);
+          t.lanternCage.visible = true;
+        } else {
+          t.torchProp.scale.set(0.96, 0.92, 0.96);
+          t.lanternCage.visible = false;
+        }
+        if (t.burnState !== 'out') {
+          igniteTorch(t, true);
+        } else {
+          this.emitFlintSparks(t.pos.x, 1.50, t.pos.z, false);
+        }
+        return true;
       },
 
       pickUpTorch(t, hand) {
@@ -890,12 +941,17 @@
             const vzM = (t.pos.z - t.prevPos.z) / Math.max(0.001, dt);
             moveSpeed = Math.hypot(vxM, vzM);
 
-            // Movimento muito rápido apaga o fogo pelo vento (desativado no modo debugInfiniteTorches)!
-            if (t.burnState !== 'out' && !params.debugInfiniteTorches) {
-              if (moveSpeed > 23.0) {
+            // Movimento muito rápido apaga o fogo pelo vento:
+            // - Lampião ('lantern'): IMUNE ao vento!
+            // - Tocha Maior ('large'): bem mais resistente ao vento (MAX_SAFE_SPEED = 17.5)!
+            // - Tocha Comum ('common'): padrão (MAX_SAFE_SPEED = 9.2)
+            if (t.burnState !== 'out' && !params.debugInfiniteTorches && t.tier !== 'lantern') {
+              const safeSpd = t.tier === 'large' ? 17.5 : MAX_SAFE_SPEED;
+              const instantSpd = t.tier === 'large' ? 35.0 : 23.0;
+              if (moveSpeed > instantSpd) {
                 extinguishTorch(t, true);
-              } else if (moveSpeed > MAX_SAFE_SPEED) {
-                t.windStress += dt * (moveSpeed - MAX_SAFE_SPEED) * 0.30;
+              } else if (moveSpeed > safeSpd) {
+                t.windStress += dt * (moveSpeed - safeSpd) * (t.tier === 'large' ? 0.16 : 0.30);
                 if (t.windStress >= 1.0) {
                   extinguishTorch(t, true);
                 }
@@ -995,7 +1051,9 @@
             visualStrength = Math.max(0.08, Math.min(0.68, (0.28 + 0.42 * dyingRatio) * sputter * windDim));
           }
 
-          t.intensity = visualStrength;
+          // Lampião tem luz mais fraca porém estável e imune ao vento!
+          const tierLightMult = t.tier === 'lantern' ? 0.62 : (t.tier === 'large' ? 1.12 : 1.0);
+          t.intensity = visualStrength * tierLightMult;
           t.group.position.copy(t.pos);
 
           t.clothMat.emissiveIntensity =
@@ -1041,15 +1099,16 @@
           t.groundGlow.scale.set(flameScale, flameScale, 1);
           t.groundGlowMat.opacity = visualStrength * 0.16;
 
-          // Luz individual de cada tocha acesa (funciona na mão e também deixada no chão!)
+          // Luz individual de cada tocha/lampião (usa t.intensity com tierLightMult para o Lampião ter luz mais fraca!)
           const lightY = isHeld ? 1.72 : 0.72;
+          const tierDistMult = t.tier === 'lantern' ? 0.78 : (t.tier === 'large' ? 1.08 : 1.0);
           t.light.position.set(
             t.tipWorldPos.x + Math.sin(time * 8.1 + t.id) * 0.05,
             lightY,
             t.tipWorldPos.z + Math.cos(time * 7.4 + t.id) * 0.05
           );
-          t.light.intensity = visualStrength * 27.0 * (0.82 + 0.18 * rScale);
-          t.light.distance = (18.0 * rScale) * (0.45 + 0.55 * Math.min(1.0, visualStrength));
+          t.light.intensity = t.intensity * 27.0 * (0.82 + 0.18 * rScale);
+          t.light.distance = (18.0 * rScale * tierDistMult) * (0.45 + 0.55 * Math.min(1.0, visualStrength));
 
           // Emissão de brasas (aumenta bastante quando está no limite do vento ou na fase 'dying')
           if (visualStrength > 0.05) {

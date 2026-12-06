@@ -747,7 +747,8 @@
           if (t.location === 'consumed') continue;
           if (t.intensity > 0.02) {
             const isHeld = t.location === 'left' || t.location === 'right';
-            const rad = 4.65 * rScale * (0.38 + 0.62 * Math.min(1.0, t.intensity));
+            const baseR = t.tier === 'lantern' ? 3.55 : (t.tier === 'large' ? 5.05 : 4.65);
+            const rad = baseR * rScale * (0.38 + 0.62 * Math.min(1.0, t.intensity));
             litTorches.push({
               x: t.tipWorldPos.x - (isHeld ? 0.35 : 0.0),
               z: t.tipWorldPos.z - (isHeld ? 0.42 : 0.0),
@@ -770,21 +771,27 @@
           }
         }
 
-        // Adiciona fragmentos e Tochas Fixas apagadas carregados nas mãos (somente quando no ambiente 3D, fora da UI do baú!)
+        // Adiciona fragmentos, Vara com Carne ('meat_stick') e Tochas Fixas apagadas carregados nas mãos
+        const heldMeatSticks = [];
         if (!inUiLayer && propsSys && params.interactiveMouse) {
           const frags = propsSys.fragments || [];
           for (let fIdx = 0; fIdx < frags.length; fIdx++) {
             const f = frags[fIdx];
             if (f.location === 'left' || f.location === 'right') {
-              const dB = Math.hypot(f.pos.x - brazier.position.x, f.pos.z - brazier.position.z);
-              heldNonMeatItems.push({
-                kind: 'frag',
-                ref: f,
-                x: f.pos.x,
-                z: f.pos.z,
-                attract: !holdingLitTorch && dB > brazierRad * 0.88,
-                hits: 0,
-              });
+              if (f.type === 'meat_stick') {
+                // Vara com carne atrai os ratos (conduz a horda) e vai desgastando até quebrar!
+                heldMeatSticks.push({ frag: f, x: f.pos.x, z: f.pos.z, bites: 0 });
+              } else {
+                const dB = Math.hypot(f.pos.x - brazier.position.x, f.pos.z - brazier.position.z);
+                heldNonMeatItems.push({
+                  kind: 'frag',
+                  ref: f,
+                  x: f.pos.x,
+                  z: f.pos.z,
+                  attract: !holdingLitTorch && dB > brazierRad * 0.88,
+                  hits: 0,
+                });
+              }
             }
           }
           const fts = propsSys.fixedTorches || [];
@@ -816,6 +823,27 @@
               z: ft.pos.z,
               rad,
               intensity: ft.intensity * 0.72,
+            });
+          }
+        }
+
+        // Adiciona também Estopins ativos ('activeFlares') e Mini-Piras acesas ('miniPyres') na repulsão de luz!
+        if (propsSys && propsSys.activeFlares) {
+          for (let flIdx = 0; flIdx < propsSys.activeFlares.length; flIdx++) {
+            const fl = propsSys.activeFlares[flIdx];
+            if (!fl.active || fl.intensity <= 0.02) continue;
+            litTorches.push({ x: fl.x, z: fl.z, rad: 5.2 * rScale * Math.min(1.1, fl.intensity), intensity: fl.intensity });
+          }
+        }
+        if (propsSys && propsSys.miniPyres) {
+          for (let mpIdx = 0; mpIdx < propsSys.miniPyres.length; mpIdx++) {
+            const mp = propsSys.miniPyres[mpIdx];
+            if (!mp.active || mp.location !== 'ground' || mp.intensity <= 0.02) continue;
+            litTorches.push({
+              x: mp.pos.x,
+              z: mp.pos.z,
+              rad: 4.15 * rScale * (0.42 + 0.58 * Math.min(1.0, mp.intensity)),
+              intensity: mp.intensity,
             });
           }
         }
@@ -928,6 +956,22 @@
             }
             if (dU < 0.86) {
               it.hits++;
+            }
+          }
+
+          // Vara com Carne na ponta ('meat_stick'): atrai os ratos de longe para conduzir a horda!
+          for (let ms = 0; ms < heldMeatSticks.length; ms++) {
+            const hms = heldMeatSticks[ms];
+            const dxS = hms.x - x;
+            const dzS = hms.z - z;
+            const dS = Math.hypot(dxS, dzS) || 0.001;
+            if (dS < 12.0) {
+              const pullS = 24.0 * (1.0 - dS / 12.0) + 6.0;
+              ax += (dxS / dS) * pullS;
+              az += (dzS / dS) * pullS;
+              if (dS < 1.05) {
+                hms.bites++;
+              }
             }
           }
 
@@ -1277,6 +1321,13 @@
           }
         }
 
+        // Desgaste extra na Vara com Carne quando ratos alcançam/mordem a ponta dela
+        for (let ms = 0; ms < heldMeatSticks.length; ms++) {
+          if (heldMeatSticks[ms].bites > 0) {
+            heldMeatSticks[ms].frag.stickLife -= dt * Math.min(4.0, 0.8 + heldMeatSticks[ms].bites * 0.25);
+          }
+        }
+
         // Se a carne segurada na mão encostou nos ratos, ela cai imediatamente no chão!
         for (let m = 0; m < heldMeats.length; m++) {
           if (heldMeats[m].hits >= 1) {
@@ -1306,6 +1357,22 @@
             const ft = propsSys.fixedTorches[fi];
             if (ft.active && ft.location === 'ground' && ft.intensity > 0.01) {
               shaderLights.push({ pos: ft.light.position, power: ft.intensity * 0.62 });
+            }
+          }
+        }
+        if (propsSys && propsSys.activeFlares) {
+          for (let fli = 0; fli < propsSys.activeFlares.length; fli++) {
+            const fl = propsSys.activeFlares[fli];
+            if (fl.active && fl.intensity > 0.01) {
+              shaderLights.push({ pos: fl.light.position, power: fl.intensity * 1.15 });
+            }
+          }
+        }
+        if (propsSys && propsSys.miniPyres) {
+          for (let mpi = 0; mpi < propsSys.miniPyres.length; mpi++) {
+            const mp = propsSys.miniPyres[mpi];
+            if (mp.active && mp.location === 'ground' && mp.intensity > 0.01) {
+              shaderLights.push({ pos: mp.light.position, power: mp.intensity });
             }
           }
         }

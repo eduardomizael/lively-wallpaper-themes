@@ -128,13 +128,97 @@
         `</svg>`
       );
     }
-    if (type === 'torch' || type === 'fixed_torch') {
+    if (type === 'torch' || type === 'fixed_torch' || type === 'lantern') {
       const h = type === 'fixed_torch' ? 54 : 46;
+      if (type === 'lantern') {
+        return (
+          `<svg class="chest-item-svg" width="44" height="50" viewBox="0 0 44 52">` +
+          `<path d="M12 16 L22 7 L32 16 Z" fill="#3a312c" stroke="#161210" stroke-width="1.8"/>` +
+          `<rect x="13" y="16" width="18" height="22" rx="2" fill="#2c2420" stroke="#14100e" stroke-width="1.8"/>` +
+          `<ellipse cx="22" cy="27" rx="5" ry="7" fill="#d88636" opacity="0.85"/>` +
+          `<path d="M18 16 L18 38 M26 16 L26 38 M12 38 L32 38" stroke="#1a1512" stroke-width="2"/>` +
+          `</svg>`
+        );
+      }
       return (
         `<svg class="chest-item-svg" width="40" height="${h}" viewBox="0 0 40 52">` +
         `<path d="M18 48 L22 18 L25 18 L22 48 Z" fill="#6d4f32" stroke="#281a0f" stroke-width="1.6"/>` +
         `<ellipse cx="23" cy="14" rx="7" ry="9" fill="#8b7a64" stroke="#2d231a" stroke-width="1.6"/>` +
         `<path d="M17 12 L29 14 M17 17 L28 19" stroke="#3c2f23" stroke-width="1.4"/>` +
+        `</svg>`
+      );
+    }
+    if (type === 'mini_pyre') {
+      return (
+        `<svg class="chest-item-svg" width="52" height="44" viewBox="0 0 54 46">` +
+        `<path d="M8 20 L46 20 L40 36 L14 36 Z" fill="#3b322d" stroke="#161210" stroke-width="2" stroke-linejoin="round"/>` +
+        `<ellipse cx="27" cy="20" rx="18" ry="5" fill="#231d1c" stroke="#161210" stroke-width="1.6"/>` +
+        `<circle cx="22" cy="19" r="3.5" fill="#5e2514"/><circle cx="31" cy="20" r="3" fill="#471d12"/>` +
+        `</svg>`
+      );
+    }
+    if (type === 'iron_plate') {
+      return (
+        `<svg class="chest-item-svg" width="58" height="48" viewBox="0 0 64 54">` +
+        `<polygon points="9,36 15,13 54,11 56,37 14,42" fill="#463d39" stroke="#181311" stroke-width="2.2" stroke-linejoin="round"/>` +
+        `<polygon points="15,13 54,11 52,20 13,22" fill="#655851" opacity="0.75"/>` +
+        `<circle cx="19" cy="19" r="2.2" fill="#201916"/><circle cx="48" cy="17" r="2.2" fill="#201916"/>` +
+        `<circle cx="17" cy="35" r="2.2" fill="#201916"/><circle cx="49" cy="32" r="2.2" fill="#201916"/>` +
+        `<path d="M26 24 L42 22 L39 32 L24 33 Z" fill="#6f4124" opacity="0.5"/>` +
+        `</svg>`
+      );
+    }
+    if (type === 'plank') {
+      return (
+        `<svg class="chest-item-svg" width="60" height="48" viewBox="0 0 64 52">` +
+        `<polygon points="6,32 13,18 57,14 55,30 11,38" fill="#7c5a37" stroke="#2c1d11" stroke-width="2" stroke-linejoin="round"/>` +
+        `<polygon points="13,18 57,14 56,21 12,25" fill="#9e764c" opacity="0.8"/>` +
+        `<path d="M13 27 L54 22 M11 32 L52 27" stroke="#3c2614" stroke-width="1.5"/>` +
+        `</svg>`
+      );
+    }
+    if (type === 'thick_cloth') {
+      return (
+        `<svg class="chest-item-svg" width="56" height="48" viewBox="0 0 60 52">` +
+        `<rect x="10" y="15" width="40" height="22" rx="8" fill="#9a886f" stroke="#32281e" stroke-width="2"/>` +
+        `<path d="M18 15 L18 37 M30 15 L30 37 M42 15 L42 37" stroke="#4f4131" stroke-width="2.2"/>` +
+        `<ellipse cx="48" cy="26" rx="4" ry="9" fill="#6c5d49" stroke="#32281e" stroke-width="1.6"/>` +
+        `</svg>`
+      );
+    }
+    if (type === 'dense_coal') {
+      return (
+        `<svg class="chest-item-svg" width="56" height="50" viewBox="0 0 60 54">` +
+        `<polygon points="10,38 7,20 20,8 42,7 53,20 49,38 34,47 16,45" fill="#1e1b1d" stroke="#080708" stroke-width="2.2" stroke-linejoin="round"/>` +
+        `<polygon points="20,8 42,7 43,23 21,25" fill="#322e31"/>` +
+        `<polygon points="42,7 53,20 46,32 43,23" fill="#272427"/>` +
+        `<path d="M21 25 L43 23 M26 36 L38 33" stroke="#5c2a18" stroke-width="1.4" opacity="0.75"/>` +
+        `</svg>`
+      );
+    }
+    if (type === 'flare_bundle') {
+      return (
+        `<svg class="chest-item-svg" width="52" height="48" viewBox="0 0 56 52">` +
+        `<circle cx="28" cy="28" r="15" fill="#6d5d4a" stroke="#282018" stroke-width="2"/>` +
+        `<path d="M16 24 L40 32 M16 32 L40 24" stroke="#3b2f23" stroke-width="2.4"/>` +
+        `<path d="M28 13 Q33 6 38 10" fill="none" stroke="#c97a34" stroke-width="2.2" stroke-linecap="round"/>` +
+        `<circle cx="38" cy="10" r="2.6" fill="#ff9e38"/>` +
+        `</svg>`
+      );
+    }
+    if (type === 'meat_stick') {
+      return (
+        `<svg class="chest-item-svg" width="60" height="50" viewBox="0 0 64 54">` +
+        `<path d="M8 44 L44 16 L47 20 L11 48 Z" fill="#7a5938" stroke="#2c1d11" stroke-width="1.8"/>` +
+        `<path d="M39 16 Q44 6 54 11 Q59 20 49 25 Q40 27 39 16 Z" fill="#6e221d" stroke="#290a08" stroke-width="1.8"/>` +
+        `</svg>`
+      );
+    }
+    if (type === 'hook_pole') {
+      return (
+        `<svg class="chest-item-svg" width="60" height="50" viewBox="0 0 64 54">` +
+        `<path d="M8 45 L46 15 L49 19 L11 49 Z" fill="#785737" stroke="#2b1c10" stroke-width="1.8"/>` +
+        `<path d="M46 16 Q56 8 56 18 Q56 26 48 25" fill="none" stroke="#534944" stroke-width="3.2" stroke-linecap="round"/>` +
         `</svg>`
       );
     }
@@ -209,9 +293,11 @@
     const f = sceneProps.getHeldFragment(hand);
     if (f) return { type: f.type, potency: f.potency, key: `${f.type}_${f.potency.toFixed(2)}` };
     const t = torch.getHeldTorch(hand);
-    if (t) return { type: 'torch', potency: 1.0, key: 'torch' };
+    if (t) return { type: t.tier === 'lantern' ? 'lantern' : 'torch', potency: 1.0, key: t.tier };
     const ft = sceneProps.getHeldFixedTorch(hand);
     if (ft) return { type: 'fixed_torch', potency: 1.0, key: 'fixed_torch' };
+    const mp = sceneProps.getHeldMiniPyre(hand);
+    if (mp) return { type: 'mini_pyre', potency: 1.0, key: 'mini_pyre' };
     if (baitSystem.holding[hand]) return { type: 'meat', potency: 1.0, key: 'meat' };
     return null;
   }
@@ -319,7 +405,8 @@
       torch.getHeldTorch(hand) ||
       baitSystem.holding[hand] ||
       sceneProps.getHeldFragment(hand) ||
-      sceneProps.getHeldFixedTorch(hand)
+      sceneProps.getHeldFixedTorch(hand) ||
+      sceneProps.getHeldMiniPyre(hand)
     );
   }
   function getHandsBusyCount() {
@@ -399,37 +486,109 @@
     const fR = sceneProps.getHeldFragment('right');
     const tL = torch.getHeldTorch('left');
     const tR = torch.getHeldTorch('right');
+    const ftL = sceneProps.getHeldFixedTorch('left');
+    const ftR = sceneProps.getHeldFixedTorch('right');
+    const mL = baitSystem.holding.left;
+    const mR = baitSystem.holding.right;
 
-    // 1. Cabo + Tocha Comum -> Tocha Fixa (fica na mão pronta para transportar e fincar no chão!)
-    if (fL && fL.type === 'pole' && tR) {
-      return { id: 'fixed_torch', duration: 1.70, poleFrag: fL, torchObj: tR, resultHand: 'left' };
+    // A. Combinações envolvendo Tocha Comum / Tocha Maior:
+    // - Cabo + Tocha Comum -> Tocha Fixa
+    if (fL && fL.type === 'pole' && tR && tR.tier === 'common') {
+      return { id: 'fixed_torch', duration: 1.65, poleFrag: fL, torchObj: tR, resultHand: 'left' };
     }
-    if (fR && fR.type === 'pole' && tL) {
-      return { id: 'fixed_torch', duration: 1.70, poleFrag: fR, torchObj: tL, resultHand: 'right' };
+    if (fR && fR.type === 'pole' && tL && tL.tier === 'common') {
+      return { id: 'fixed_torch', duration: 1.65, poleFrag: fR, torchObj: tL, resultHand: 'right' };
+    }
+    // - Tocha Comum + Pano Grosso -> Tocha Maior (não apaga tão facilmente!)
+    if (fL && fL.type === 'thick_cloth' && tR && tR.tier === 'common') {
+      return { id: 'large_torch', duration: 1.55, clothFrag: fL, torchObj: tR };
+    }
+    if (fR && fR.type === 'thick_cloth' && tL && tL.tier === 'common') {
+      return { id: 'large_torch', duration: 1.55, clothFrag: fR, torchObj: tL };
+    }
+    // - Tocha Maior + Ferro -> Lampião (imune ao vento, luz mais fraca!)
+    if (fL && fL.type === 'iron' && tR && tR.tier === 'large') {
+      return { id: 'lantern', duration: 1.75, ironFrag: fL, torchObj: tR };
+    }
+    if (fR && fR.type === 'iron' && tL && tL.tier === 'large') {
+      return { id: 'lantern', duration: 1.75, ironFrag: fR, torchObj: tL };
     }
 
+    // B. Tocha Fixa (apagada na mão) + Pano Grosso -> Tocha Fixa Melhorada (dura bem mais!)
+    if (fL && fL.type === 'thick_cloth' && ftR && ftR.tier < 2) {
+      return { id: 'fixed_torch_upgrade', duration: 1.60, clothFrag: fL, fixedTorchObj: ftR };
+    }
+    if (fR && fR.type === 'thick_cloth' && ftL && ftL.tier < 2) {
+      return { id: 'fixed_torch_upgrade', duration: 1.60, clothFrag: fR, fixedTorchObj: ftL };
+    }
+
+    // C. Cabo + Carne -> Vara com Carne na ponta (atrai ratos por um tempo e depois quebra!)
+    if (fL && fL.type === 'pole' && mR) {
+      return { id: 'meat_stick', duration: 1.45, poleFrag: fL, meatHand: 'right', resultHand: 'left' };
+    }
+    if (fR && fR.type === 'pole' && mL) {
+      return { id: 'meat_stick', duration: 1.45, poleFrag: fR, meatHand: 'left', resultHand: 'right' };
+    }
+
+    // D. Combinações de 2 Fragmentos:
     if (!fL || !fR) return null;
     const a = fL.type;
     const b = fR.type;
+    const pair = (x, y) => (a === x && b === y) || (a === y && b === x);
 
-    // 2. Madeira + Trapo -> Tocha Comum (apagada, vai direto para uma mão!)
-    if ((a === 'wood' && b === 'cloth') || (a === 'cloth' && b === 'wood')) {
-      return { id: 'common_torch', duration: 1.50, fL, fR };
+    // - Madeira + Trapo -> Tocha Comum
+    if (pair('wood', 'cloth')) {
+      return { id: 'common_torch', duration: 1.45, fL, fR };
     }
-
-    // 3. Madeira + Madeira -> Cabo (haste longa de madeira, vai direto para uma mão!)
+    // - Madeira + Madeira -> Cabo
     if (a === 'wood' && b === 'wood') {
-      return { id: 'pole', duration: 1.40, fL, fR };
+      return { id: 'pole', duration: 1.35, fL, fR };
+    }
+    // - Cabo + Cabo -> Tábua
+    if (a === 'pole' && b === 'pole') {
+      return { id: 'plank', duration: 1.45, fL, fR };
+    }
+    // - Ferro + Ferro -> Placa de Ferro
+    if (a === 'iron' && b === 'iron') {
+      return { id: 'iron_plate', duration: 1.50, fL, fR };
+    }
+    // - Trapo + Trapo -> Pano Grosso
+    if (a === 'cloth' && b === 'cloth') {
+      return { id: 'thick_cloth', duration: 1.35, fL, fR };
+    }
+    // - Carvão + Carvão -> Bloco de Carvão Denso
+    if (a === 'coal' && b === 'coal') {
+      return { id: 'dense_coal', duration: 1.40, fL, fR };
+    }
+    // - Carvão + Trapo -> Estopim / Trouxa Incendiária
+    if (pair('coal', 'cloth')) {
+      return { id: 'flare_bundle', duration: 1.40, fL, fR };
+    }
+    // - Cabo + Placa de Ferro -> Gancho / Haste Longa (alcance extra de coleta!)
+    if (pair('pole', 'iron_plate')) {
+      return { id: 'hook_pole', duration: 1.55, fL, fR };
+    }
+    // - Placa de Ferro + Carvão -> Mini-Pira (segundo foco de luz no chão!)
+    if (pair('iron_plate', 'coal')) {
+      return { id: 'mini_pyre', duration: 1.65, fL, fR };
     }
 
-    // 4. Madeira + Ferro EM CIMA DO BAÚ -> Upgrade do baú para a 2ª versão (6 -> 9 slots)!
-    if (((a === 'wood' && b === 'iron') || (a === 'iron' && b === 'wood')) && sceneProps.canUpgradeChest()) {
-      const overChest =
-        sceneProps.hitTestChest(raycaster, hit) ||
-        (hit && Math.hypot(hit.x - sceneProps.chestPos.x, hit.z - sceneProps.chestPos.z) < 2.2);
-      if (overChest) {
-        return { id: 'chest_upgrade', duration: 1.80, fL, fR };
-      }
+    // E. Upgrades de Estruturas (em cima do Baú ou do Braseiro!):
+    const overChest =
+      sceneProps.hitTestChest(raycaster, hit) ||
+      (hit && Math.hypot(hit.x - sceneProps.chestPos.x, hit.z - sceneProps.chestPos.z) < 2.3);
+    // - Madeira + Ferro sobre o Baú -> Baú Nível 2 (6 -> 9 slots)
+    if (pair('wood', 'iron') && sceneProps.canUpgradeChest(0) && overChest) {
+      return { id: 'chest_upgrade', duration: 1.75, fL, fR };
+    }
+    // - Tábua + Placa de Ferro sobre o Baú -> Baú Nível 3 (9 -> 12 slots)
+    if (pair('plank', 'iron_plate') && sceneProps.canUpgradeChest(1) && overChest) {
+      return { id: 'chest_upgrade', duration: 1.85, fL, fR };
+    }
+    // - Placa de Ferro + Placa de Ferro sobre o Braseiro -> Upgrade do Braseiro (dura muito mais + leve ganho de luz!)
+    const overBrazier = hit && Math.hypot(hit.x - brazierPos.x, hit.z - brazierPos.z) < 2.4;
+    if (a === 'iron_plate' && b === 'iron_plate' && brazier.canUpgradeBrazier() && overBrazier) {
+      return { id: 'brazier_upgrade', duration: 1.90, fL, fR };
     }
 
     return null;
@@ -499,10 +658,11 @@
       }
     }
 
+    const extraReach = sceneProps.hasHookPoleInHand() ? 2.4 : 0.0;
     hoveringProp =
-      Boolean(torch.hitTestGroundTorch(hit.x, hit.z)) ||
+      Boolean(torch.hitTestGroundTorch(hit.x, hit.z, extraReach)) ||
       Boolean(sceneProps.hitTestGroundFixedTorch(hit.x, hit.z)) ||
-      Boolean(sceneProps.hitTestGroundFragment(hit.x, hit.z)) ||
+      Boolean(sceneProps.hitTestGroundFragment(hit.x, hit.z, extraReach)) ||
       Boolean(baitSystem.hitTestGroundMeat(hit.x, hit.z)) ||
       sceneProps.hitTestHangingMeat(raycaster, hit) ||
       (!brazier.isEmber() && sceneProps.hitTestChest(raycaster, hit)) ||
@@ -568,8 +728,9 @@
     }
 
     // Mão vazia:
-    // 1. Prioridade absoluta para itens no chão (tocha, fragmento ou carne) — inclusive se estiverem atrás do baú!
-    const groundTorch = torch.hitTestGroundTorch(hit.x, hit.z);
+    // 1. Prioridade absoluta para itens no chão (com alcance estendido se segurando o Gancho na outra mão!)
+    const extraReach = sceneProps.hasHookPoleInHand() ? 2.4 : 0.0;
+    const groundTorch = torch.hitTestGroundTorch(hit.x, hit.z, extraReach);
     if (groundTorch) {
       torch.pickUpTorch(groundTorch, hand);
       syncCanvasCursor();
@@ -584,7 +745,7 @@
       return;
     }
 
-    const groundFrag = sceneProps.hitTestGroundFragment(hit.x, hit.z);
+    const groundFrag = sceneProps.hitTestGroundFragment(hit.x, hit.z, extraReach);
     if (groundFrag) {
       sceneProps.pickUpFragment(groundFrag, hand);
       syncCanvasCursor();
@@ -732,19 +893,27 @@
 
     const heldTorch = torch.getHeldTorch(hand);
     const heldFixedTorch = sceneProps.getHeldFixedTorch(hand);
+    const heldMiniPyre = sceneProps.getHeldMiniPyre(hand);
     const heldFrag = sceneProps.getHeldFragment(hand);
     if (heldFixedTorch) {
       // Ao soltar uma Tocha Fixa da mão, ela se finca verticalmente no chão naquele ponto!
       sceneProps.plantFixedTorchFromHand(heldFixedTorch, endX, endZ);
+    } else if (heldMiniPyre) {
+      // Ao soltar uma Mini-Pira da mão, ela pousa baixa no chão naquele ponto!
+      sceneProps.plantMiniPyreFromHand(heldMiniPyre, endX, endZ);
     } else if (heldTorch) {
       torch.releaseTorch(heldTorch, vx, vy, vz);
     } else if (heldFrag) {
-      // Se soltou parado em cima do braseiro ou do baú, executa a animação dedicada!
+      // Se soltou parado em cima do braseiro, de uma Mini-Pira ou do baú, executa a ação dedicada!
       const isStationaryClick = totalDisp < 0.45;
       const hitBrazierUp = Math.hypot(endX - brazierPos.x, endZ - brazierPos.z) < 1.85;
+      const hitPyreUp = sceneProps.hitTestGroundMiniPyre(endX, endZ);
       const hitChestUp = hit ? sceneProps.hitTestChest(raycaster, hit) : false;
-      if (isStationaryClick && hitBrazierUp && heldFrag.type !== 'iron') {
+      if (isStationaryClick && hitBrazierUp && sceneProps.isCombustibleFragment(heldFrag.type)) {
         sceneProps.dropFragmentIntoBrazier(heldFrag);
+      } else if (isStationaryClick && hitPyreUp && sceneProps.isCombustibleFragment(heldFrag.type)) {
+        sceneProps.feedMiniPyre(hitPyreUp, heldFrag.type, heldFrag.potency);
+        sceneProps.consumeFragment(heldFrag);
       } else if (isStationaryClick && hitChestUp) {
         if (!brazier.isEmber() || params.debugChestAlwaysOpen) {
           sceneProps.depositFragmentToChest(heldFrag);
@@ -769,12 +938,16 @@
       const hr = torch.getHeldTorch('right');
       const ftl = sceneProps.getHeldFixedTorch('left');
       const ftr = sceneProps.getHeldFixedTorch('right');
+      const mpl = sceneProps.getHeldMiniPyre('left');
+      const mpr = sceneProps.getHeldMiniPyre('right');
       const fl = sceneProps.getHeldFragment('left');
       const fr = sceneProps.getHeldFragment('right');
       if (hl) torch.releaseTorch(hl, 0, 0.3, 0);
       if (hr) torch.releaseTorch(hr, 0, 0.3, 0);
       if (ftl) sceneProps.plantFixedTorchFromHand(ftl, torch.cursorPos.x - 0.5, torch.cursorPos.z);
       if (ftr) sceneProps.plantFixedTorchFromHand(ftr, torch.cursorPos.x + 0.5, torch.cursorPos.z);
+      if (mpl) sceneProps.plantMiniPyreFromHand(mpl, torch.cursorPos.x - 0.5, torch.cursorPos.z);
+      if (mpr) sceneProps.plantMiniPyreFromHand(mpr, torch.cursorPos.x + 0.5, torch.cursorPos.z);
       if (fl) sceneProps.releaseFragment(fl, 0, 0.3, 0);
       if (fr) sceneProps.releaseFragment(fr, 0, 0.3, 0);
       if (baitSystem.holding.left) baitSystem.throwMeatFromHand('left', 0, 0.3, 0);
@@ -907,9 +1080,16 @@
       spawnCloth: () => sceneProps.debugSpawnNearBrazier('cloth'),
       spawnIron: () => sceneProps.debugSpawnNearBrazier('iron'),
       spawnPole: () => sceneProps.debugSpawnNearBrazier('pole'),
+      spawnPlank: () => sceneProps.debugSpawnNearBrazier('plank'),
+      spawnIronPlate: () => sceneProps.debugSpawnNearBrazier('iron_plate'),
+      spawnThickCloth: () => sceneProps.debugSpawnNearBrazier('thick_cloth'),
+      spawnDenseCoal: () => sceneProps.debugSpawnNearBrazier('dense_coal'),
+      spawnFlare: () => sceneProps.debugSpawnNearBrazier('flare_bundle'),
+      spawnHook: () => sceneProps.debugSpawnNearBrazier('hook_pole'),
       forceBorderFrag: () => sceneProps.debugForceBorderSpawn(brazier.effectiveRadius),
       fillChest: () => sceneProps.debugFillChest(),
       upgradeChest: () => sceneProps.upgradeChest(),
+      upgradeBrazier: () => brazier.upgradeBrazier(),
     };
 
     const fToggles = debugGui.addFolder('Travas de Teste');
@@ -932,9 +1112,16 @@
     fSpawn.add(debugActions, 'spawnCloth').name('+ Trapo (perto)');
     fSpawn.add(debugActions, 'spawnIron').name('+ Ferro (perto)');
     fSpawn.add(debugActions, 'spawnPole').name('+ Cabo (perto)');
+    fSpawn.add(debugActions, 'spawnPlank').name('+ Tábua (perto)');
+    fSpawn.add(debugActions, 'spawnIronPlate').name('+ Placa Ferro (perto)');
+    fSpawn.add(debugActions, 'spawnThickCloth').name('+ Pano Grosso (perto)');
+    fSpawn.add(debugActions, 'spawnDenseCoal').name('+ Carvão Denso (perto)');
+    fSpawn.add(debugActions, 'spawnFlare').name('+ Estopim (perto)');
+    fSpawn.add(debugActions, 'spawnHook').name('+ Gancho (perto)');
     fSpawn.add(debugActions, 'forceBorderFrag').name('Forçar Entrada das Bordas');
     fSpawn.add(debugActions, 'fillChest').name('Encher Baú (Misto)');
-    fSpawn.add(debugActions, 'upgradeChest').name('Upgrade Baú (6 → 9)');
+    fSpawn.add(debugActions, 'upgradeChest').name('Upgrade Baú (6 → 9 → 12)');
+    fSpawn.add(debugActions, 'upgradeBrazier').name('Upgrade Braseiro');
     fSpawn.close();
   }
 
@@ -1006,12 +1193,7 @@
     // Atualiza progresso do crafting enquanto os dois botões estiverem segurados
     if (crafting.active && crafting.recipe) {
       const rec = crafting.recipe;
-      const stillValid =
-        buttonsDown.left &&
-        buttonsDown.right &&
-        (rec.id === 'fixed_torch'
-          ? Boolean(rec.poleFrag && (rec.poleFrag.location === 'left' || rec.poleFrag.location === 'right') && rec.torchObj && (rec.torchObj.location === 'left' || rec.torchObj.location === 'right'))
-          : Boolean(sceneProps.getHeldFragment('left') && sceneProps.getHeldFragment('right')));
+      const stillValid = buttonsDown.left && buttonsDown.right;
 
       if (!stillValid) {
         cancelCrafting();
@@ -1020,22 +1202,50 @@
         crafting.progress += dt / craftDur;
         updateCraftLoaderVisual();
         if (crafting.progress >= 1.0) {
+          const cx = torch.handAnchor.x;
+          const cz = torch.handAnchor.z;
           if (rec.id === 'common_torch') {
             sceneProps.consumeFragment(rec.fL);
             sceneProps.consumeFragment(rec.fR);
-            torch.createCraftedTorchInHand('left', torch.cursorPos.x, torch.cursorPos.z);
-          } else if (rec.id === 'pole') {
-            sceneProps.consumeFragment(rec.fL);
-            sceneProps.consumeFragment(rec.fR);
-            sceneProps.spawnCraftedFragmentInHand('pole', 'left', torch.cursorPos.x, torch.cursorPos.z);
+            torch.createCraftedTorchInHand('left', cx, cz);
+          } else if (rec.id === 'large_torch') {
+            sceneProps.consumeFragment(rec.clothFrag);
+            torch.upgradeTorchTier(rec.torchObj, 'large');
+          } else if (rec.id === 'lantern') {
+            sceneProps.consumeFragment(rec.ironFrag);
+            torch.upgradeTorchTier(rec.torchObj, 'lantern');
           } else if (rec.id === 'fixed_torch') {
             sceneProps.consumeFragment(rec.poleFrag);
             torch.consumeTorch(rec.torchObj);
-            sceneProps.createFixedTorchInHand(rec.resultHand, torch.cursorPos.x, torch.cursorPos.z);
+            sceneProps.createFixedTorchInHand(rec.resultHand, cx, cz);
+          } else if (rec.id === 'fixed_torch_upgrade') {
+            sceneProps.consumeFragment(rec.clothFrag);
+            sceneProps.upgradeFixedTorch(rec.fixedTorchObj);
+          } else if (rec.id === 'meat_stick') {
+            sceneProps.consumeFragment(rec.poleFrag);
+            baitSystem.holding[rec.meatHand] = false;
+            sceneProps.spawnCraftedFragmentInHand('meat_stick', rec.resultHand, cx, cz);
+          } else if (rec.id === 'mini_pyre') {
+            sceneProps.consumeFragment(rec.fL);
+            sceneProps.consumeFragment(rec.fR);
+            sceneProps.createMiniPyreInHand('left', cx, cz);
+          } else if (
+            rec.id === 'pole' || rec.id === 'plank' || rec.id === 'iron_plate' ||
+            rec.id === 'thick_cloth' || rec.id === 'dense_coal' ||
+            rec.id === 'flare_bundle' || rec.id === 'hook_pole'
+          ) {
+            sceneProps.consumeFragment(rec.fL);
+            sceneProps.consumeFragment(rec.fR);
+            sceneProps.spawnCraftedFragmentInHand(rec.id, 'left', cx, cz);
           } else if (rec.id === 'chest_upgrade') {
             sceneProps.consumeFragment(rec.fL);
             sceneProps.consumeFragment(rec.fR);
             sceneProps.upgradeChest();
+          } else if (rec.id === 'brazier_upgrade') {
+            sceneProps.consumeFragment(rec.fL);
+            sceneProps.consumeFragment(rec.fR);
+            brazier.upgradeBrazier();
+            torch.emitFlintSparks(brazierPos.x, 1.15, brazierPos.z, true);
           }
           crafting.active = false;
           crafting.recipe = null;

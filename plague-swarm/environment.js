@@ -953,6 +953,27 @@
 
     scene.add(group);
 
+    // Reforço visual de ferro para o Upgrade do Braseiro (Placa de Ferro + Placa de Ferro)
+    const brazierUpgradeGroup = new THREE.Group();
+    brazierUpgradeGroup.visible = false;
+    const upgIronMat = new THREE.MeshStandardMaterial({
+      color: 0x3b322c,
+      roughness: 0.84,
+      metalness: 0.38,
+    });
+    const upgRing = new THREE.Mesh(new THREE.TorusGeometry(0.96, 0.055, 8, 20), upgIronMat);
+    upgRing.rotation.x = Math.PI / 2;
+    upgRing.position.y = 0.94;
+    brazierUpgradeGroup.add(upgRing);
+    for (let u = 0; u < 6; u++) {
+      const ang = (u / 6) * Math.PI * 2;
+      const plate = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.34, 0.05), upgIronMat);
+      plate.position.set(Math.cos(ang) * 0.92, 0.84, Math.sin(ang) * 0.92);
+      plate.rotation.y = -ang + Math.PI / 2;
+      brazierUpgradeGroup.add(plate);
+    }
+    group.add(brazierUpgradeGroup);
+
     // Estado dinâmico do combustível do braseiro
     // Inicia SEMPRE apenas em brasas ('ember'), exceto se ?litStart for passado em teste visual
     const startLit = typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('litStart');
@@ -962,6 +983,7 @@
       light,
       lowLight,
       glowTex,
+      upgradeLevel: 0, // 0 = padrão, 1 = reforçado com 2x Placa de Ferro (dura muito mais + leve ganho de luz!)
       state: startLit ? 'lit' : 'ember', // 'lit' | 'ember'
       flare: startLit ? 0.96 : 0.0,
       pendingFlare: 0.0, // combustível colocado enquanto estava apagado (só aparece ao acender!)
@@ -984,12 +1006,32 @@
         return this.state === 'lit' && this.fireLevel > 0.14;
       },
 
-      // Alimenta o braseiro com madeira (chama forte, queima rápida) ou carvão (chama moderada, longa duração)
+      canUpgradeBrazier() {
+        return this.upgradeLevel < 1;
+      },
+
+      upgradeBrazier() {
+        if (this.upgradeLevel >= 1) return false;
+        this.upgradeLevel = 1;
+        brazierUpgradeGroup.visible = true;
+        this.stirBoost = Math.min(1.0, this.stirBoost + 0.55);
+        return true;
+      },
+
+      // Alimenta o braseiro com madeira (chama forte, queima rápida), carvão ou bloco de carvão denso (longa duração!)
       // Se o braseiro estiver apagado ('ember'), guarda o combustível até ser aceso!
       feedFuel(type, potency) {
         const p = Math.max(0.45, Math.min(1.8, potency || 1.0));
-        if (type === 'wood') {
-          this.coalReserve = Math.min(2.4, this.coalReserve + 0.14 * p);
+        if (type === 'dense_coal') {
+          this.coalReserve = Math.min(3.6, this.coalReserve + 1.55 * p);
+          if (this.state === 'lit') {
+            this.flare = Math.min(2.25, this.flare + 0.28 * p);
+            this.stirBoost = Math.min(0.95, this.stirBoost + 0.45 * p);
+          } else {
+            this.pendingFlare = Math.min(2.0, this.pendingFlare + 0.35 * p);
+          }
+        } else if (type === 'wood') {
+          this.coalReserve = Math.min(3.6, this.coalReserve + 0.14 * p);
           if (this.state === 'lit') {
             this.flare = Math.min(2.25, this.flare + 0.56 * p);
             this.stirBoost = Math.min(1.15, this.stirBoost + 0.68 * p);
@@ -998,7 +1040,7 @@
           }
         } else {
           // Carvão: menos pico, muito mais sustentação
-          this.coalReserve = Math.min(2.4, this.coalReserve + 0.68 * p);
+          this.coalReserve = Math.min(3.6, this.coalReserve + 0.68 * p);
           if (this.state === 'lit') {
             this.flare = Math.min(2.25, this.flare + 0.20 * p);
             this.stirBoost = Math.min(0.95, this.stirBoost + 0.36 * p);
@@ -1060,10 +1102,11 @@
           this.stirBoost = Math.max(0, this.stirBoost - safeDt * (0.55 + this.stirBoost * 0.65));
         }
 
-        // 1. Dinâmica de queima (quanto mais forte a chama, mais depressa consome!)
+        // 1. Dinâmica de queima (no braseiro melhorado, consome 40% mais devagar!)
+        const effMult = this.upgradeLevel >= 1 ? 0.60 : 1.0;
         if (this.state === 'lit' && !infiniteFuel) {
           if (this.coalReserve > 0.001) {
-            const coalConsume = Math.min(this.coalReserve, safeDt * (0.011 + 0.007 * Math.min(1.6, this.flare)));
+            const coalConsume = Math.min(this.coalReserve, safeDt * effMult * (0.011 + 0.007 * Math.min(1.6, this.flare)));
             this.coalReserve -= coalConsume;
             if (this.flare < 0.78) {
               this.flare = Math.min(0.78, this.flare + coalConsume * 1.65);
@@ -1071,7 +1114,7 @@
           }
 
           // Consumo não-linear: chama muito forte abre muita luz, porém dura bem menos!
-          const burnRate = 0.017 + Math.pow(Math.max(0, this.flare), 1.85) * 0.044;
+          const burnRate = (0.017 + Math.pow(Math.max(0, this.flare), 1.85) * 0.044) * effMult;
           this.flare = Math.max(0, this.flare - safeDt * burnRate);
 
           if (this.flare <= 0.025 && this.coalReserve <= 0.01) {
@@ -1126,9 +1169,10 @@
           groundGlowMat.opacity = 0.05;
           this.effectiveRadius = 0.95;
         } else {
-          // Chama ativa: raio de luz cresce com a força do fogo (pode abrir muito quando bem alimentado!)
-          const powerRadiusMult = 0.34 + Math.pow(Math.min(2.25, lvl), 0.62) * 0.66;
-          light.intensity = 56 * flicker * (0.18 + Math.pow(lvl, 0.88) * 0.82) * (0.8 + 0.2 * rScale);
+          // Chama ativa: raio de luz cresce com a força do fogo (braseiro melhorado ganha leve bônus de +12%!)
+          const upgLightBoost = this.upgradeLevel >= 1 ? 1.12 : 1.0;
+          const powerRadiusMult = (0.34 + Math.pow(Math.min(2.25, lvl), 0.62) * 0.66) * upgLightBoost;
+          light.intensity = 56 * flicker * (0.18 + Math.pow(lvl, 0.88) * 0.82) * (0.8 + 0.2 * rScale) * upgLightBoost;
           light.distance = 28 * rScale * powerRadiusMult;
           light.position.x = position.x + Math.sin(time * 6.1) * 0.07;
           light.position.z = position.z + Math.cos(time * 5.3) * 0.07;

@@ -518,6 +518,182 @@
     );
     poleFragGeom.rotateZ(Math.PI / 2);
 
+    // Novos itens intermediários e ferramentas (100% foscos!)
+    const ironPlateGeom = torchApi.roughenGeometry(
+      new THREE.BoxGeometry(0.58, 0.068, 0.44, 4, 1, 3),
+      0.018, 0.012, 0.018
+    );
+    const plankGeom = torchApi.roughenGeometry(
+      new THREE.BoxGeometry(0.92, 0.068, 0.30, 5, 1, 3),
+      0.016, 0.010, 0.016
+    );
+    const thickClothGeom = torchApi.roughenGeometry(
+      new THREE.CylinderGeometry(0.15, 0.16, 0.42, 8, 5),
+      0.028, 0.020, 0.028
+    );
+    thickClothGeom.rotateZ(Math.PI / 2);
+    const denseCoalGeom = torchApi.roughenGeometry(
+      new THREE.DodecahedronGeometry(0.24, 1),
+      0.048, 0.042, 0.048
+    );
+    const flareBundleGeom = torchApi.roughenGeometry(
+      new THREE.DodecahedronGeometry(0.18, 1),
+      0.035, 0.032, 0.035
+    );
+    const flareBundleMat = new THREE.MeshStandardMaterial({
+      color: 0x56463a,
+      map: torchApi.clothTex.map,
+      bumpMap: torchApi.clothTex.bumpMap,
+      bumpScale: 0.06,
+      roughness: 0.96,
+      metalness: 0.0,
+      emissive: new THREE.Color(0x3a1204),
+      emissiveIntensity: 0.22,
+    });
+    const meatStickMat = new THREE.MeshStandardMaterial({
+      color: 0x7b3328,
+      map: meatTex.map,
+      bumpMap: meatTex.bumpMap,
+      bumpScale: 0.06,
+      roughness: 0.92,
+      metalness: 0.0,
+    });
+    const meatStickGeom = torchApi.roughenGeometry(
+      new THREE.CylinderGeometry(0.055, 0.14, 1.32, 8, 8),
+      0.022, 0.014, 0.022
+    );
+    meatStickGeom.rotateZ(Math.PI / 2);
+    const hookPoleGeom = torchApi.roughenGeometry(
+      new THREE.CylinderGeometry(0.046, 0.055, 1.48, 8, 8),
+      0.012, 0.010, 0.012
+    );
+    hookPoleGeom.rotateZ(Math.PI / 2);
+
+    // =========================================================================
+    // 3A. ESTOPINS / TROUXAS INCENDIÁRIAS ATIVAS NO CHÃO (Carvão + Trapo)
+    // =========================================================================
+    const MAX_FLARES = 4;
+    const activeFlares = [];
+    for (let i = 0; i < MAX_FLARES; i++) {
+      const fLight = new THREE.PointLight(0xffb866, 0, 20, 1.45);
+      fLight.position.set(0, 0.7, 0);
+      scene.add(fLight);
+
+      const fGroup = new THREE.Group();
+      fGroup.visible = false;
+      scene.add(fGroup);
+
+      const fMats = [];
+      const fMeshes = [];
+      for (let j = 0; j < 3; j++) {
+        const fm = global.PlagueEnv.createFlameMaterial(44.1 + i * 6.3 + j * 2.2);
+        fMats.push(fm);
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 1.35, 4, 8).translate(0, 0.55, 0), fm);
+        m.rotation.y = (j / 3) * Math.PI;
+        fGroup.add(m);
+        fMeshes.push(m);
+      }
+
+      activeFlares.push({
+        active: false,
+        x: 0,
+        z: 0,
+        timer: 0,
+        duration: 6.5,
+        intensity: 0,
+        group: fGroup,
+        mats: fMats,
+        meshes: fMeshes,
+        light: fLight,
+      });
+    }
+    let flareCursor = 0;
+
+    function triggerFlareAt(x, z) {
+      const fl = activeFlares[flareCursor];
+      flareCursor = (flareCursor + 1) % MAX_FLARES;
+      fl.active = true;
+      fl.x = x;
+      fl.z = z;
+      fl.duration = 5.5 + Math.random() * 2.5;
+      fl.timer = fl.duration;
+      fl.intensity = 1.25;
+      fl.group.position.set(x, 0.05, z);
+      fl.group.visible = true;
+      fl.light.position.set(x, 0.95, z);
+      torchApi.emitFlintSparks(x, 0.45, z, true);
+    }
+
+    // =========================================================================
+    // 3A2. MINI-PIRAS NO CHÃO (Placa de Ferro + Carvão — segundo foco de luz!)
+    // =========================================================================
+    const MAX_PYRES = 4;
+    const miniPyres = [];
+    const pyreBowlGeom = torchApi.roughenGeometry(
+      new THREE.CylinderGeometry(0.46, 0.30, 0.24, 10, 3),
+      0.016, 0.010, 0.016
+    );
+    const pyreFlameGeom = new THREE.PlaneGeometry(0.88, 1.30, 4, 8);
+    pyreFlameGeom.translate(0, 0.56, 0);
+
+    for (let i = 0; i < MAX_PYRES; i++) {
+      const pGroup = new THREE.Group();
+      pGroup.visible = false;
+      scene.add(pGroup);
+
+      const bowl = new THREE.Mesh(pyreBowlGeom, rustedIronMat);
+      bowl.position.y = 0.14;
+      bowl.castShadow = true;
+      bowl.receiveShadow = true;
+      pGroup.add(bowl);
+
+      const coals = new THREE.Mesh(denseCoalGeom, coalFragMat);
+      coals.scale.set(1.25, 0.55, 1.25);
+      coals.position.y = 0.24;
+      pGroup.add(coals);
+
+      const pFlameGroup = new THREE.Group();
+      pFlameGroup.position.set(0, 0.24, 0);
+      pFlameGroup.visible = false;
+      pGroup.add(pFlameGroup);
+
+      const pMats = [];
+      const pMeshes = [];
+      for (let j = 0; j < 3; j++) {
+        const fm = global.PlagueEnv.createFlameMaterial(58.4 + i * 4.9 + j * 2.3);
+        pMats.push(fm);
+        const m = new THREE.Mesh(pyreFlameGeom, fm);
+        m.rotation.y = (j / 3) * Math.PI;
+        pFlameGroup.add(m);
+        pMeshes.push(m);
+      }
+
+      const pLight = new THREE.PointLight(0xffbe74, 0, 19, 1.50);
+      pLight.position.set(0, 0.95, 0);
+      scene.add(pLight);
+
+      miniPyres.push({
+        id: i,
+        active: false,
+        location: 'inactive', // 'inactive' | 'ground' | 'left' | 'right'
+        group: pGroup,
+        flameGroup: pFlameGroup,
+        flameMats: pMats,
+        flameMeshes: pMeshes,
+        light: pLight,
+        pos: new THREE.Vector3(0, 0, 0),
+        fuel: 0, // 0 = apagada, >0 = acesa (pode ser realimentada!)
+        intensity: 0,
+      });
+    }
+    let pyreCursor = 0;
+
+    function igniteMiniPyre(mp, bonusFuel) {
+      if (!mp || !mp.active || mp.location !== 'ground') return;
+      mp.fuel = Math.min(2.2, Math.max(mp.fuel, 0.95) + (bonusFuel || 0));
+      torchApi.emitFlintSparks(mp.pos.x, 0.45, mp.pos.z, true);
+    }
+
     function rollFragmentType() {
       const r = Math.random();
       if (r < 0.38) return 'wood';
@@ -605,9 +781,11 @@
       fixedTorches.push({
         id: i,
         active: false,
+        tier: 1, // 1 = comum, 2 = melhorada com Pano Grosso (dura ~1.85x mais!)
         location: 'inactive', // 'inactive' | 'ground' | 'left' | 'right'
         group: ftGroup,
         baseRing,
+        wrap,
         clothMat: ftClothMat,
         flameGroup: ftFlameGroup,
         flameMats: ftFlameMats,
@@ -627,8 +805,9 @@
     function igniteFixedTorch(ft) {
       if (!ft || !ft.active || ft.location !== 'ground') return;
       ft.burnState = 'burning';
-      ft.burnTimer = 42.0 + Math.random() * 32.0; // dura mais que a tocha portátil!
-      ft.dyingDuration = 6.5 + Math.random() * 5.5;
+      const tierMult = ft.tier >= 2 ? 1.85 : 1.0;
+      ft.burnTimer = (42.0 + Math.random() * 32.0) * tierMult;
+      ft.dyingDuration = (6.5 + Math.random() * 5.5) * (ft.tier >= 2 ? 1.4 : 1.0);
       ft.dyingTimer = ft.dyingDuration;
       torchApi.emitFlintSparks(ft.pos.x, 2.72, ft.pos.z, true);
     }
@@ -663,6 +842,7 @@
         enterTargetX: 0,
         enterTargetZ: 0,
         enterSpeed: 1.5,
+        stickLife: 13.0, // durabilidade da Vara com Carne antes de quebrar e soltar a carne no chão!
         age: 0,
       });
     }
@@ -682,11 +862,37 @@
       } else if (type === 'pole') {
         f.mesh.geometry = poleFragGeom;
         f.mesh.material = woodFragMat;
+      } else if (type === 'iron_plate') {
+        f.mesh.geometry = ironPlateGeom;
+        f.mesh.material = ironFragMat;
+      } else if (type === 'plank') {
+        f.mesh.geometry = plankGeom;
+        f.mesh.material = woodFragMat;
+      } else if (type === 'thick_cloth') {
+        f.mesh.geometry = thickClothGeom;
+        f.mesh.material = clothFragMat;
+      } else if (type === 'dense_coal') {
+        f.mesh.geometry = denseCoalGeom;
+        f.mesh.material = coalFragMat;
+      } else if (type === 'flare_bundle') {
+        f.mesh.geometry = flareBundleGeom;
+        f.mesh.material = flareBundleMat;
+      } else if (type === 'meat_stick') {
+        f.mesh.geometry = meatStickGeom;
+        f.mesh.material = meatStickMat;
+        f.stickLife = 11.0 + Math.random() * 6.0;
+      } else if (type === 'hook_pole') {
+        f.mesh.geometry = hookPoleGeom;
+        f.mesh.material = ironFragMat;
       } else {
         f.mesh.geometry = ironFragGeom;
         f.mesh.material = ironFragMat;
       }
-      const sc = type === 'pole' ? 1.0 : (0.80 + (potency - 0.60) * 0.56);
+      const fixedScale =
+        type === 'pole' || type === 'iron_plate' || type === 'plank' ||
+        type === 'thick_cloth' || type === 'dense_coal' || type === 'flare_bundle' ||
+        type === 'meat_stick' || type === 'hook_pole';
+      const sc = fixedScale ? 1.0 : (0.80 + (potency - 0.60) * 0.56);
       f.mesh.scale.set(sc, sc * (type === 'coal' ? 0.82 : 1.0), sc);
     }
 
@@ -834,19 +1040,24 @@
       chestSlots,
       fragments,
       fixedTorches,
+      activeFlares,
+      miniPyres,
 
       getChestLevel() {
         return chestLevel;
       },
 
-      // Madeira + Ferro melhora o baú para a 2ª versão (6 -> 9 slots); próximas versões usarão novos elementos!
-      canUpgradeChest() {
-        return chestLevel < 1;
+      // Nível 0 -> 1: Madeira + Ferro (6 -> 9 slots)
+      // Nível 1 -> 2: Tábua + Placa de Ferro (9 -> 12 slots)
+      canUpgradeChest(requiredCurrentLevel) {
+        if (typeof requiredCurrentLevel === 'number') {
+          return chestLevel === requiredCurrentLevel;
+        }
+        return chestLevel < 2;
       },
 
-      // Upgrade visual e estrutural do Baú (Madeira + Ferro em cima do baú): 6 -> 9 slots!
       upgradeChest() {
-        if (chestLevel >= 1) return false;
+        if (chestLevel >= 2) return false;
         chestLevel++;
         chestSlots.push(null, null, null);
         chestUpgradeTier1.visible = chestLevel >= 1;
@@ -855,6 +1066,82 @@
         torchApi.emitFlintSparks(chestPos.x, 0.85, chestPos.z, true);
         if (onChestChangeCb) onChestChangeCb(chestSlots, chestUiOpen);
         return true;
+      },
+
+      // Melhora uma Tocha Fixa apagada na mão com Pano Grosso (mesma luz, duração ~1.85x maior!)
+      upgradeFixedTorch(ft) {
+        if (!ft || !ft.active || ft.tier >= 2) return false;
+        ft.tier = 2;
+        if (ft.wrap) ft.wrap.scale.set(1.28, 1.56, 1.28);
+        torchApi.emitFlintSparks(ft.pos.x, 1.55, ft.pos.z, false);
+        return true;
+      },
+
+      // Mini-Pira (Placa de Ferro + Carvão): nasce na mão e pousa baixa no chão ao soltar!
+      createMiniPyreInHand(hand, x, z) {
+        if (hand !== 'left' && hand !== 'right') return null;
+        let mp = null;
+        for (let i = 0; i < miniPyres.length; i++) {
+          if (!miniPyres[i].active) { mp = miniPyres[i]; break; }
+        }
+        if (!mp) {
+          mp = miniPyres[pyreCursor];
+          pyreCursor = (pyreCursor + 1) % MAX_PYRES;
+        }
+        mp.active = true;
+        mp.location = hand;
+        mp.fuel = 0;
+        mp.intensity = 0;
+        mp.light.intensity = 0;
+        mp.pos.set(typeof x === 'number' ? x : 0, 1.48, typeof z === 'number' ? z : 0);
+        mp.group.visible = true;
+        mp.flameGroup.visible = false;
+        torchApi.emitFlintSparks(mp.pos.x, 1.50, mp.pos.z, false);
+        return mp;
+      },
+
+      getHeldMiniPyre(hand) {
+        for (let i = 0; i < miniPyres.length; i++) {
+          if (miniPyres[i].active && miniPyres[i].location === hand) return miniPyres[i];
+        }
+        return null;
+      },
+
+      plantMiniPyreFromHand(mp, x, z) {
+        if (!mp || !mp.active) return false;
+        mp.location = 'ground';
+        mp.pos.set(x, 0, z);
+        mp.group.position.set(x, 0, z);
+        mp.group.rotation.set(0, Math.random() * Math.PI * 2, 0);
+        mp.light.position.set(x, 0.95, z);
+        torchApi.emitFlintSparks(x, 0.28, z, false);
+        return true;
+      },
+
+      hitTestGroundMiniPyre(worldX, worldZ) {
+        for (let i = 0; i < miniPyres.length; i++) {
+          const mp = miniPyres[i];
+          if (!mp.active || mp.location !== 'ground') continue;
+          if (Math.hypot(worldX - mp.pos.x, worldZ - mp.pos.z) < 1.15) return mp;
+        }
+        return null;
+      },
+
+      feedMiniPyre(mp, fragType, potency) {
+        if (!mp || !mp.active || mp.location !== 'ground') return false;
+        const p = potency || 1.0;
+        const add = fragType === 'dense_coal' ? 1.35 * p : (fragType === 'coal' ? 0.72 * p : 0.55 * p);
+        igniteMiniPyre(mp, add);
+        return true;
+      },
+
+      // Verifica se o jogador está segurando o Gancho ('hook_pole') em alguma mão (aumenta alcance de coleta!)
+      hasHookPoleInHand() {
+        for (let i = 0; i < fragments.length; i++) {
+          const f = fragments[i];
+          if ((f.location === 'left' || f.location === 'right') && f.type === 'hook_pole') return true;
+        }
+        return false;
       },
 
       // Cria um fragmento fabricado (ex: Cabo = Madeira + Madeira) direto em uma das mãos!
@@ -1146,9 +1433,13 @@
       },
 
       // Animação dedicada do fragmento caindo no braseiro ao clicar em cima dele!
-      // Ferro não queima (retorna false para o jogador não desperdiçar ferro no fogo).
+      // Itens metálicos/ferramentas não queimam.
+      isCombustibleFragment(type) {
+        return type === 'wood' || type === 'coal' || type === 'cloth' || type === 'dense_coal' || type === 'thick_cloth' || type === 'plank' || type === 'pole';
+      },
+
       dropFragmentIntoBrazier(f) {
-        if (!f || f.type === 'iron') return false;
+        if (!f || !this.isCombustibleFragment(f.type)) return false;
         f.location = 'to_brazier';
         f.startPos.copy(f.pos);
         f.animT = 0;
@@ -1177,9 +1468,9 @@
         return null;
       },
 
-      hitTestGroundFragment(worldX, worldZ) {
+      hitTestGroundFragment(worldX, worldZ, extraReach) {
         let best = null;
-        let bestDist = 0.92;
+        let bestDist = 0.92 + (extraReach || 0);
         for (let i = 0; i < fragments.length; i++) {
           const f = fragments[i];
           if (f.location !== 'ground' && f.location !== 'entering') continue;
@@ -1462,6 +1753,81 @@
           ft.light.distance = (27.5 * rScale) * (0.50 + 0.50 * Math.min(1.0, strength));
         }
 
+        // 2D. Atualização dos Estopins / Trouxas Incendiárias ativas no chão
+        for (let i = 0; i < activeFlares.length; i++) {
+          const fl = activeFlares[i];
+          if (!fl.active) continue;
+          fl.timer -= dt;
+          if (fl.timer <= 0) {
+            fl.active = false;
+            fl.intensity = 0;
+            fl.light.intensity = 0;
+            fl.group.visible = false;
+            continue;
+          }
+          const lifeK = Math.min(1.0, fl.timer / 1.4);
+          const flick = 1.0 + Math.sin(time * 16.0 + i * 3.1) * 0.12;
+          fl.intensity = lifeK * 1.25 * flick;
+          fl.light.intensity = fl.intensity * 34.0;
+          fl.light.distance = 22.0 * (0.45 + 0.55 * lifeK);
+          const sc = 0.4 + 0.85 * lifeK;
+          for (let j = 0; j < fl.mats.length; j++) {
+            fl.mats[j].uniforms.uTime.value = time;
+            fl.mats[j].uniforms.uIntensity.value = Math.min(1.2, fl.intensity);
+            fl.meshes[j].scale.set(sc, sc, sc);
+          }
+        }
+
+        // 2E. Atualização das Mini-Piras (na mão ou baixas no chão afastando ratos!)
+        for (let i = 0; i < miniPyres.length; i++) {
+          const mp = miniPyres[i];
+          if (!mp.active) continue;
+          if (mp.location === 'left' || mp.location === 'right') {
+            mp.group.visible = !chestUiOpen;
+            if (handAnchor && params && params.interactiveMouse) {
+              const sign = mp.location === 'left' ? -1 : 1;
+              const tx = handAnchor.x + camR.x * sign * ftSideOff;
+              const tz = handAnchor.z + camR.z * sign * ftSideOff;
+              mp.pos.x += (tx - mp.pos.x) * ftFollow;
+              mp.pos.z += (tz - mp.pos.z) * ftFollow;
+              mp.pos.y += (1.46 - mp.pos.y) * ftFollow;
+              mp.group.position.copy(mp.pos);
+            }
+            mp.intensity = 0;
+            mp.light.intensity = 0;
+            mp.flameGroup.visible = false;
+            continue;
+          }
+
+          // Passar tocha portátil acesa perto da Mini-Pira acende ela!
+          for (let ti = 0; ti < heldTorches.length; ti++) {
+            const ht = heldTorches[ti];
+            if ((ht.location === 'left' || ht.location === 'right') && ht.burnState !== 'out') {
+              if (Math.hypot(ht.pos.x - mp.pos.x, ht.pos.z - mp.pos.z) < 1.85 && mp.fuel < 0.45) {
+                igniteMiniPyre(mp, 0);
+              }
+            }
+          }
+
+          if (mp.fuel > 0 && (!params || !params.debugInfiniteBrazier)) {
+            mp.fuel = Math.max(0, mp.fuel - dt * 0.022);
+          }
+          const lit = mp.fuel > 0.02;
+          const flick = 1.0 + Math.sin(time * 10.5 + mp.id * 2.1) * 0.08;
+          const lvl = lit ? Math.min(1.3, 0.30 + mp.fuel * 0.72) * flick : 0;
+          mp.intensity = lvl;
+          mp.flameGroup.visible = lit;
+          mp.light.position.set(mp.pos.x, 0.95, mp.pos.z);
+          mp.light.intensity = lvl * 30.0;
+          mp.light.distance = 19.5 * (0.45 + 0.55 * Math.min(1.0, lvl));
+          const psc = 0.35 + 0.70 * Math.min(1.2, lvl);
+          for (let j = 0; j < mp.flameMats.length; j++) {
+            mp.flameMats[j].uniforms.uTime.value = time;
+            mp.flameMats[j].uniforms.uIntensity.value = Math.min(1.15, lvl);
+            mp.flameMeshes[j].scale.set(psc, psc, psc);
+          }
+        }
+
         // 3. Atualização física dos fragmentos (à esq./dir. do ponteiro na tela, SEMPRE acima do braseiro!)
         const craftP = Math.max(0, Math.min(1, craftingProgress || 0));
         // Durante o crafting (LMB + RMB), os dois materiais se aproximam fisicamente do centro!
@@ -1509,9 +1875,15 @@
             f.mesh.rotation.x += dt * 7.5;
             f.mesh.rotation.z += dt * 5.0;
             if (k >= 1.0) {
-              if (brazier && f.type !== 'iron') {
-                const fuelType = f.type === 'cloth' ? 'wood' : f.type;
-                const fuelPot = f.type === 'cloth' ? f.potency * 0.55 : f.potency;
+              if (brazier && f.type !== 'iron' && f.type !== 'iron_plate' && f.type !== 'hook_pole') {
+                const fuelType =
+                  f.type === 'dense_coal' ? 'dense_coal' :
+                  (f.type === 'coal' ? 'coal' : 'wood');
+                const fuelPot =
+                  f.type === 'cloth' ? f.potency * 0.55 :
+                  (f.type === 'thick_cloth' ? f.potency * 0.95 :
+                  (f.type === 'plank' ? f.potency * 1.65 :
+                  (f.type === 'pole' ? f.potency * 1.25 : f.potency)));
                 brazier.feedFuel(fuelType, fuelPot);
                 torchApi.emitFlintSparks(bx, 1.18, bz, brazier.state === 'lit');
               }
@@ -1535,6 +1907,16 @@
               f.mesh.position.copy(f.pos);
               f.mesh.rotation.set(0.35, time * 0.7 + f.id, 0.2 * sign);
             }
+            // Vara com Carne ('meat_stick'): desgasta enquanto usada no cenário e QUEBRA soltando a carne no chão!
+            if (f.type === 'meat_stick' && !chestUiOpen) {
+              f.stickLife -= dt;
+              if (f.stickLife <= 0) {
+                if (baitApi) baitApi.throwMeat(f.pos.x, f.pos.z);
+                torchApi.emitFlintSparks(f.pos.x, 1.35, f.pos.z, false);
+                f.location = 'inactive';
+                f.mesh.visible = false;
+              }
+            }
           } else if (f.location === 'thrown') {
             f.vel.y -= 16.5 * dt;
             f.pos.x += f.vel.x * dt;
@@ -1545,11 +1927,22 @@
             f.mesh.rotation.x += f.rxVel * dt;
             f.mesh.rotation.z += f.rzVel * dt;
 
-            // Se cair direto dentro do braseiro -> alimenta imediatamente o fogo (exceto ferro, que quica fora!)
-            if (brazier && f.type !== 'iron') {
+            // Se arremessou/soltou um Estopim ('flare_bundle') e tocou o chão -> explode numa clareira brilhante temporária!
+            const restY = f.type === 'coal' || f.type === 'dense_coal' ? 0.11 : 0.07;
+            if (f.type === 'flare_bundle' && f.pos.y <= restY + 0.08) {
+              triggerFlareAt(f.pos.x, f.pos.z);
+              f.location = 'inactive';
+              f.mesh.visible = false;
+              continue;
+            }
+
+            // Se cair direto dentro do braseiro -> alimenta imediatamente o fogo (exceto itens metálicos!)
+            if (brazier && f.type !== 'iron' && f.type !== 'iron_plate' && f.type !== 'hook_pole') {
               const dB = Math.hypot(f.pos.x - bx, f.pos.z - bz);
               if (dB < 1.38 && f.pos.y <= 1.25) {
-                const fuelType = f.type === 'cloth' ? 'wood' : f.type;
+                const fuelType =
+                  f.type === 'dense_coal' ? 'dense_coal' :
+                  (f.type === 'coal' ? 'coal' : 'wood');
                 const fuelPot = f.type === 'cloth' ? f.potency * 0.55 : f.potency;
                 brazier.feedFuel(fuelType, fuelPot);
                 torchApi.emitFlintSparks(bx, 1.15, bz, true);
@@ -1559,7 +1952,22 @@
               }
             }
 
-            const restY = f.type === 'coal' ? 0.11 : 0.07;
+            // Se cair sobre uma Mini-Pira no chão -> alimenta a Mini-Pira!
+            if (f.type === 'wood' || f.type === 'coal' || f.type === 'dense_coal' || f.type === 'plank') {
+              for (let mpI = 0; mpI < miniPyres.length; mpI++) {
+                const mp = miniPyres[mpI];
+                if (!mp.active || mp.location !== 'ground') continue;
+                if (Math.hypot(f.pos.x - mp.pos.x, f.pos.z - mp.pos.z) < 1.05 && f.pos.y <= 0.65) {
+                  const add = f.type === 'dense_coal' ? 1.35 : (f.type === 'coal' ? 0.72 : 0.55);
+                  igniteMiniPyre(mp, add * f.potency);
+                  f.location = 'inactive';
+                  f.mesh.visible = false;
+                  break;
+                }
+              }
+              if (f.location === 'inactive') continue;
+            }
+
             if (f.pos.y <= restY) {
               f.pos.y = restY;
               if (Math.abs(f.vel.y) > 2.0) {

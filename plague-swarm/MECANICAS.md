@@ -60,7 +60,7 @@ Documentação completa das mecânicas interativas, comportamento da horda e com
 - **Só pode ser aberto com o braseiro aceso** (fecha automaticamente se o braseiro voltar a brasas).
 - **Abrir / Retirar:** clicar no baú com a mão vazia abre a tampa e exibe a janela rústica sem texto. Botão Esquerdo pega o item do nicho na Mão Esquerda; Botão Direito pega na Mão Direita.
 - **Guardar:** clicar no baú segurando um fragmento (com fogo aceso e vaga disponível) anima a tampa abrindo, o item entrando e a tampa fechando.
-- **Upgrade:** evolui de **6 → 9 slots** (2ª versão visual com reforços extras de ferro). Próximos níveis ficarão reservados para novos elementos futuros.
+- **Upgrade:** evolui de **6 → 9 slots** (Nível 2: `Madeira + Ferro`) até **12 slots** (Nível 3: `Tábua + Placa de Ferro`, grade 4×3 e reforços pesados de ferro).
 
 ---
 
@@ -80,22 +80,43 @@ Documentação completa das mecânicas interativas, comportamento da horda e com
 
 ## 6. Materiais e Combinações (Crafting)
 
-### Materiais no cenário
-| Material | Origem | Uso principal |
+### Materiais e Ferramentas
+| Item | Origem | Uso principal |
 | :--- | :--- | :--- |
-| **Madeira** (`wood`) | Trazida pelos ratos / Baú | Combustível de chama forte e queima rápida no braseiro; crafting |
-| **Carvão** (`coal`) | Trazido pelos ratos / Baú | Combustível de chama moderada e longa duração no braseiro |
-| **Trapo** (`cloth`) | Raro — trazido pelos ratos / Baú | Crafting de tochas (ou pavio leve no braseiro) |
-| **Ferro** (`iron`) | Raro — trazido pelos ratos / Baú | Upgrade do baú (*não queima no braseiro*) |
-| **Cabo** (`pole`) | Fabricado (`Madeira + Madeira`) | Crafting da Tocha Fixa |
+| **Madeira** (`wood`) | Trazida pelos ratos / Baú | Combustível rápido no braseiro; crafting |
+| **Carvão** (`coal`) | Trazido pelos ratos / Baú | Combustível duradouro no braseiro; crafting |
+| **Trapo** (`cloth`) | Raro — trazido pelos ratos / Baú | Crafting de tochas, pano grosso e estopim |
+| **Ferro** (`iron`) | Raro — trazido pelos ratos / Baú | Upgrade do baú, placas de ferro e lampião (*não queima*) |
+| **Cabo** (`pole`) | `Madeira + Madeira` | Base de Tábua, Tocha Fixa, Vara com Carne e Gancho |
+| **Tábua** (`plank`) | `Cabo + Cabo` | Upgrade do Baú Nível 3 (ou combustível forte) |
+| **Placa de Ferro** (`iron_plate`) | `Ferro + Ferro` | Upgrade do Baú Nível 3, Upgrade do Braseiro, Gancho e Mini-Pira |
+| **Pano Grosso** (`thick_cloth`) | `Trapo + Trapo` | Evolui Tocha Comum → Tocha Maior e Tocha Fixa → Tocha Fixa Melhorada |
+| **Bloco de Carvão Denso** (`dense_coal`) | `Carvão + Carvão` | Combustível premium (1 slot no baú, altíssima duração) |
+| **Estopim** (`flare_bundle`) | `Carvão + Trapo` | Arremessável longe no escuro; cria clareira brilhante temporária (~6s) |
+| **Vara com Carne** (`meat_stick`) | `Cabo + Carne` | Atrai e conduz a horda por um tempo até quebrar e derrubar a carne no chão |
+| **Gancho** (`hook_pole`) | `Cabo + Placa de Ferro` | Segurado em uma mão, aumenta o alcance da outra mão para puxar itens de longe |
+| **Mini-Pira** (`mini_pyre`) | `Placa de Ferro + Carvão` | Pousa baixa no chão; acende com tocha acesa, afasta bem os ratos e pode ser alimentada |
 
 ### Como combinar
-Segure **1 item em cada mão** e **clique e segure ambos os botões do mouse (`LMB + RMB`) ao mesmo tempo**. Os itens se aproximam e um **loader circular rústico** preenche no cursor. Soltar qualquer um dos botões antes de completar cancela o processo sem derrubar os itens.
+Segure **1 item em cada mão** e pressione **ambos os botões do mouse (`LMB + RMB`)** (você pode apertar um botão primeiro e o segundo depois no seu ritmo). Os itens se aproximam e um **loader circular rústico** preenche no cursor. Soltar qualquer botão antes de completar cancela sem derrubar os itens.
 
-### Receitas atuais
+### Tabela completa de receitas
 | Mão 1 | Mão 2 | Condição | Resultado |
 | :--- | :--- | :--- | :--- |
 | **Madeira** | **Trapo** | Em qualquer lugar | **Tocha Comum** (apagada, vai para a mão) |
-| **Madeira** | **Madeira** | Em qualquer lugar | **Cabo** (vai para a mão) |
-| **Cabo** | **Tocha Comum** | Em qualquer lugar | **Tocha Fixa** (apagada, vai para a mão; soltar finca no chão) |
-| **Madeira** | **Ferro** | **Em cima do Baú** | **Upgrade do Baú** (2ª versão: `6 → 9` slots + reforços de ferro) |
+| **Tocha Comum** | **Pano Grosso** | Em qualquer lugar | **Tocha Maior** (dura mais e resiste muito melhor ao vento) |
+| **Tocha Maior** | **Ferro** | Em qualquer lugar | **Lampião** (imune ao vento, luz mais fraca porém estável) |
+| **Madeira** | **Madeira** | Em qualquer lugar | **Cabo** (`pole`) |
+| **Cabo** | **Cabo** | Em qualquer lugar | **Tábua** (`plank`) |
+| **Ferro** | **Ferro** | Em qualquer lugar | **Placa de Ferro** (`iron_plate`) |
+| **Trapo** | **Trapo** | Em qualquer lugar | **Pano Grosso** (`thick_cloth`) |
+| **Carvão** | **Carvão** | Em qualquer lugar | **Bloco de Carvão Denso** (`dense_coal`) |
+| **Carvão** | **Trapo** | Em qualquer lugar | **Estopim / Trouxa Incendiária** (`flare_bundle`) |
+| **Cabo** | **Carne** | Em qualquer lugar | **Vara com Carne na ponta** (`meat_stick`) |
+| **Cabo** | **Placa de Ferro** | Em qualquer lugar | **Gancho / Haste Longa** (`hook_pole`) |
+| **Placa de Ferro** | **Carvão** | Em qualquer lugar | **Mini-Pira** (`mini_pyre` — pousa no chão ao soltar) |
+| **Cabo** | **Tocha Comum** | Em qualquer lugar | **Tocha Fixa** (alta, luz difusa longa, movível só apagada) |
+| **Tocha Fixa** *(apagada)* | **Pano Grosso** | Em qualquer lugar | **Tocha Fixa Melhorada** (mesma luz, duração ~1,85x maior) |
+| **Madeira** | **Ferro** | **Sobre o Baú (Nv. 1)** | **Baú Nível 2** (`6 → 9` slots + reforços de ferro) |
+| **Tábua** | **Placa de Ferro** | **Sobre o Baú (Nv. 2)** | **Baú Nível 3** (`9 → 12` slots + grade 4×3 + reforços pesados) |
+| **Placa de Ferro** | **Placa de Ferro** | **Sobre o Braseiro** | **Braseiro Melhorado** (consumo -40% + leve ganho de luminosidade) |
