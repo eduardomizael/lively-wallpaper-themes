@@ -928,6 +928,12 @@
         return true;
       },
 
+      // Quando uma Tocha Fixa apagada na mão encosta nos ratos, ela cai no chão ali mesmo!
+      knockFixedTorchOutOfHand(ft) {
+        if (!ft || !ft.active || (ft.location !== 'left' && ft.location !== 'right')) return false;
+        return this.plantFixedTorchFromHand(ft, ft.pos.x, ft.pos.z);
+      },
+
       // Só permite pegar e mover a Tocha Fixa se ela estiver APAGADA ('out')!
       hitTestGroundFixedTorch(worldX, worldZ) {
         let best = null;
@@ -1179,6 +1185,15 @@
         f.vel.set(vx || 0, vy !== undefined ? vy : 0.65, vz || 0);
         f.rxVel = (Math.random() - 0.5) * 6.5;
         f.rzVel = (Math.random() - 0.5) * 6.5;
+      },
+
+      // Quando qualquer fragmento na mão encosta nos ratos, é derrubado imediatamente no chão!
+      knockFragmentOutOfHand(f) {
+        if (!f || (f.location !== 'left' && f.location !== 'right')) return false;
+        const ang = Math.random() * Math.PI * 2;
+        const spd = 1.0 + Math.random() * 0.9;
+        this.releaseFragment(f, Math.cos(ang) * spd, 0.85, Math.sin(ang) * spd);
+        return true;
       },
 
       // Chamado por rats.js quando ratos passam por um fragmento no chão:

@@ -734,12 +734,13 @@
           }
         }
 
-        // Coleta tochas acesas (na mão OU no chão), tochas apagadas na mão (só se NÃO houver tocha acesa na outra mão!) e tochas apagadas no chão
+        // Coleta tochas acesas (na mão OU no chão), TODOS os itens não-carne carregados nas mãos e tochas apagadas no chão
         const litTorches = [];
-        const unlitHeldTorches = [];
+        const heldNonMeatItems = []; // { kind: 'torch'|'frag'|'fixedTorch', ref, x, z, attract, hits }
         const unlitGroundTorches = [];
         for (let tIdx = 0; tIdx < allTorches.length; tIdx++) {
           const t = allTorches[tIdx];
+          if (t.location === 'consumed') continue;
           if (t.intensity > 0.02) {
             const isHeld = t.location === 'left' || t.location === 'right';
             const rad = 4.65 * rScale * (0.38 + 0.62 * Math.min(1.0, t.intensity));
@@ -750,15 +751,53 @@
               intensity: t.intensity,
             });
           } else if ((t.location === 'left' || t.location === 'right') && params.interactiveMouse) {
-            // Se está com tocha acesa na outra mão, fugir da luz PREVALECE (não atacam a tocha apagada!)
-            if (!holdingLitTorch) {
-              const dB = Math.hypot(t.pos.x - brazier.position.x, t.pos.z - brazier.position.z);
-              if (dB > brazierRad * 0.88) {
-                unlitHeldTorches.push({ torch: t, x: t.pos.x, z: t.pos.z, hits: 0 });
-              }
-            }
+            const dB = Math.hypot(t.pos.x - brazier.position.x, t.pos.z - brazier.position.z);
+            heldNonMeatItems.push({
+              kind: 'torch',
+              ref: t,
+              x: t.pos.x,
+              z: t.pos.z,
+              // Só vão para cima se NÃO houver tocha acesa protegendo e fora da luz do braseiro!
+              attract: !holdingLitTorch && dB > brazierRad * 0.88,
+              hits: 0,
+            });
           } else if (t.location === 'ground' && t.burnState === 'out' && !t.ratContaminated) {
             unlitGroundTorches.push({ torch: t, x: t.pos.x, z: t.pos.z, stepped: false });
+          }
+        }
+
+        // Adiciona fragmentos e Tochas Fixas apagadas carregados nas mãos:
+        // Se encostar nos ratos, SEMPRE cai; se a luz apagar (sem tocha acesa), os ratos vão para cima!
+        if (propsSys && params.interactiveMouse) {
+          const frags = propsSys.fragments || [];
+          for (let fIdx = 0; fIdx < frags.length; fIdx++) {
+            const f = frags[fIdx];
+            if (f.location === 'left' || f.location === 'right') {
+              const dB = Math.hypot(f.pos.x - brazier.position.x, f.pos.z - brazier.position.z);
+              heldNonMeatItems.push({
+                kind: 'frag',
+                ref: f,
+                x: f.pos.x,
+                z: f.pos.z,
+                attract: !holdingLitTorch && dB > brazierRad * 0.88,
+                hits: 0,
+              });
+            }
+          }
+          const fts = propsSys.fixedTorches || [];
+          for (let ftIdx = 0; ftIdx < fts.length; ftIdx++) {
+            const ft = fts[ftIdx];
+            if (ft.active && (ft.location === 'left' || ft.location === 'right')) {
+              const dB = Math.hypot(ft.pos.x - brazier.position.x, ft.pos.z - brazier.position.z);
+              heldNonMeatItems.push({
+                kind: 'fixedTorch',
+                ref: ft,
+                x: ft.pos.x,
+                z: ft.pos.z,
+                attract: !holdingLitTorch && dB > brazierRad * 0.88,
+                hits: 0,
+              });
+            }
           }
         }
 
@@ -873,19 +912,20 @@
           ax += Math.cos(jitterAngle[i]) * 2.6;
           az += Math.sin(jitterAngle[i]) * 2.6;
 
-          // Se há tocha APAGADA na mão fora do braseiro, os ratos avançam sobre ela!
-          for (let u = 0; u < unlitHeldTorches.length; u++) {
-            const ut = unlitHeldTorches[u];
-            const dxU = ut.x - x;
-            const dzU = ut.z - z;
+          // Itens carregados na mão (tocha apagada, fragmento, tocha fixa apagada):
+          // Se a luz apagar (attract=true), os ratos vão para cima; e se encostarem, SEMPRE derrubam!
+          for (let u = 0; u < heldNonMeatItems.length; u++) {
+            const it = heldNonMeatItems[u];
+            const dxU = it.x - x;
+            const dzU = it.z - z;
             const dU = Math.hypot(dxU, dzU) || 0.001;
-            if (dU < 9.0) {
+            if (it.attract && dU < 9.0) {
               const rush = 26.0 * (1.0 - dU / 9.0) + 6.5;
               ax += (dxU / dU) * rush;
               az += (dzU / dU) * rush;
-              if (dU < 0.88) {
-                ut.hits++;
-              }
+            }
+            if (dU < 0.86) {
+              it.hits++;
             }
           }
 
@@ -1203,10 +1243,17 @@
           matArray[mOff + 15] = 1.0;
         }
 
-        // Se os ratos encostaram em uma tocha apagada na mão (sem outra tocha acesa), ela cai no chão!
-        for (let u = 0; u < unlitHeldTorches.length; u++) {
-          if (unlitHeldTorches[u].hits >= 1) {
-            torchSys.knockOutOfHand(unlitHeldTorches[u].torch);
+        // Se os ratos encostaram em QUALQUER item carregado na mão, derrubam no chão imediatamente!
+        for (let u = 0; u < heldNonMeatItems.length; u++) {
+          const it = heldNonMeatItems[u];
+          if (it.hits >= 1) {
+            if (it.kind === 'torch') {
+              torchSys.knockOutOfHand(it.ref);
+            } else if (it.kind === 'frag' && propsSys) {
+              propsSys.knockFragmentOutOfHand(it.ref);
+            } else if (it.kind === 'fixedTorch' && propsSys) {
+              propsSys.knockFixedTorchOutOfHand(it.ref);
+            }
           }
         }
 

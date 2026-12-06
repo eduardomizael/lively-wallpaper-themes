@@ -70,9 +70,9 @@ Documentação completa das mecânicas interativas, comportamento da horda e com
 - **Comportamento dos ratos por item:**
   - **No escuro (sem luz):** corpos invisíveis — apenas os olhos brilham.
   - **Tocha acesa:** fotofobia; ratos desviam e fogem da luz.
-  - **Tocha acesa + Tocha apagada nas mãos:** o medo da luz prevalece (ratos não atacam a tocha apagada).
-  - **Tocha apagada na mão (sem luz protegendo):** ratos avançam e derrubam a tocha no chão ao encostar, contaminando-a para a pederneira.
-  - **Carne na mão:** se encostar nos ratos, cai imediatamente no chão. Segurando **Tocha acesa + Carne**, os ratos cercam a borda da luz da tocha tentando alcançar a carne.
+  - **Tocha acesa + outro item (tocha apagada / fragmento / tocha fixa apagada):** o medo da luz prevalece (os ratos fogem e não cercam); porém, se algum rato encostar em qualquer item carregado, ele o derruba no chão.
+  - **Qualquer item carregado sem luz protegendo (se a luz apagar):** os ratos avançam imediatamente para cima do que estiver sendo carregado (tocha apagada, fragmento, tocha fixa apagada ou carne) e derrubam no chão ao encostar.
+  - **Carne na mão:** se encostar nos ratos, cai imediatamente no chão. A diferença da carne é que, mesmo segurando **Tocha acesa + Carne**, os ratos se reúnem em volta da borda da luz tentando alcançar a carne.
   - **Carne no chão:** ratos correm, se amontoam para comer e deixam uma mancha de sangue texturizada.
   - **Fragmentos no chão:** surgem **fora das 4 bordas da câmera** em intervalos variáveis (6s–20s, limite de 7 soltos no cenário) e entram arrastados pelos ratos. Quando ratos passam por um fragmento no chão, há uma chance probabilística de movimentá-lo por uma distância curta aleatória (nunca empurrando para cima do braseiro).
 
