@@ -811,42 +811,45 @@
           }
         }
 
-        // Adiciona fragmentos, Vara com Carne ('meat_stick') e Tochas Fixas apagadas carregados nas mãos
-        const heldMeatSticks = [];
-        if (!inUiLayer && propsSys && params.interactiveMouse) {
+        // Adiciona fragmentos e Tochas Fixas apagadas carregados nas mãos + Varas com Carne fincadas no chão!
+        const plantedMeatSticks = [];
+        if (propsSys) {
           const frags = propsSys.fragments || [];
           for (let fIdx = 0; fIdx < frags.length; fIdx++) {
             const f = frags[fIdx];
-            if (f.location === 'left' || f.location === 'right') {
-              if (f.type === 'meat_stick') {
-                // Vara com carne atrai os ratos (conduz a horda) e vai desgastando até quebrar!
-                heldMeatSticks.push({ frag: f, x: f.pos.x, z: f.pos.z, bites: 0 });
-              } else {
-                const dB = Math.hypot(f.pos.x - brazier.position.x, f.pos.z - brazier.position.z);
+            if (f.type === 'meat_stick' && f.location === 'planted_stick') {
+              // Vara com Carne fincada no chão: atrai os ratos e vai desgastando a base até quebrar!
+              const dB = Math.hypot(f.pos.x - brazier.position.x, f.pos.z - brazier.position.z);
+              if (dB > brazierRad * 0.85) {
+                plantedMeatSticks.push({ frag: f, x: f.pos.x, z: f.pos.z, bites: 0 });
+              }
+            } else if (!inUiLayer && params.interactiveMouse && (f.location === 'left' || f.location === 'right')) {
+              const dB = Math.hypot(f.pos.x - brazier.position.x, f.pos.z - brazier.position.z);
+              heldNonMeatItems.push({
+                kind: 'frag',
+                ref: f,
+                x: f.pos.x,
+                z: f.pos.z,
+                attract: !holdingLitTorch && dB > brazierRad * 0.88,
+                hits: 0,
+              });
+            }
+          }
+          if (!inUiLayer && params.interactiveMouse) {
+            const fts = propsSys.fixedTorches || [];
+            for (let ftIdx = 0; ftIdx < fts.length; ftIdx++) {
+              const ft = fts[ftIdx];
+              if (ft.active && (ft.location === 'left' || ft.location === 'right')) {
+                const dB = Math.hypot(ft.pos.x - brazier.position.x, ft.pos.z - brazier.position.z);
                 heldNonMeatItems.push({
-                  kind: 'frag',
-                  ref: f,
-                  x: f.pos.x,
-                  z: f.pos.z,
+                  kind: 'fixedTorch',
+                  ref: ft,
+                  x: ft.pos.x,
+                  z: ft.pos.z,
                   attract: !holdingLitTorch && dB > brazierRad * 0.88,
                   hits: 0,
                 });
               }
-            }
-          }
-          const fts = propsSys.fixedTorches || [];
-          for (let ftIdx = 0; ftIdx < fts.length; ftIdx++) {
-            const ft = fts[ftIdx];
-            if (ft.active && (ft.location === 'left' || ft.location === 'right')) {
-              const dB = Math.hypot(ft.pos.x - brazier.position.x, ft.pos.z - brazier.position.z);
-              heldNonMeatItems.push({
-                kind: 'fixedTorch',
-                ref: ft,
-                x: ft.pos.x,
-                z: ft.pos.z,
-                attract: !holdingLitTorch && dB > brazierRad * 0.88,
-                hits: 0,
-              });
             }
           }
         }
@@ -1001,18 +1004,18 @@
             }
           }
 
-          // Vara com Carne na ponta ('meat_stick'): atrai os ratos de longe para conduzir a horda!
-          for (let ms = 0; ms < heldMeatSticks.length; ms++) {
-            const hms = heldMeatSticks[ms];
-            const dxS = hms.x - x;
-            const dzS = hms.z - z;
+          // Vara com Carne FINCADA NO CHÃO ('planted_stick'): atrai os ratos para roer a base até quebrar!
+          for (let ms = 0; ms < plantedMeatSticks.length; ms++) {
+            const pms = plantedMeatSticks[ms];
+            const dxS = pms.x - x;
+            const dzS = pms.z - z;
             const dS = Math.hypot(dxS, dzS) || 0.001;
-            if (dS < 12.0) {
-              const pullS = 24.0 * (1.0 - dS / 12.0) + 6.0;
+            if (dS < 11.5) {
+              const pullS = 24.0 * (1.0 - dS / 11.5) + 5.5;
               ax += (dxS / dS) * pullS;
               az += (dzS / dS) * pullS;
-              if (dS < 1.05) {
-                hms.bites++;
+              if (dS < 1.15) {
+                pms.bites++;
               }
             }
           }
@@ -1363,10 +1366,10 @@
           }
         }
 
-        // Desgaste extra na Vara com Carne quando ratos alcançam/mordem a ponta dela
-        for (let ms = 0; ms < heldMeatSticks.length; ms++) {
-          if (heldMeatSticks[ms].bites > 0) {
-            heldMeatSticks[ms].frag.stickLife -= dt * Math.min(4.0, 0.8 + heldMeatSticks[ms].bites * 0.25);
+        // Desgaste da base da Vara com Carne fincada no chão conforme os ratos roem a base até quebrar!
+        for (let ms = 0; ms < plantedMeatSticks.length; ms++) {
+          if (plantedMeatSticks[ms].bites > 0) {
+            plantedMeatSticks[ms].frag.stickLife -= dt * (0.45 + Math.min(3.2, plantedMeatSticks[ms].bites * 0.14));
           }
         }
 

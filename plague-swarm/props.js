@@ -977,10 +977,11 @@
         addPart(f.mesh, cordRingGeom, ropeMat, 0, 0.12, 0, 0, Math.PI / 2, 0, 1.32);
         addPart(f.mesh, smallCapGeom, emberTipMat, 0.02, 0.30, 0, 0, 0, Math.PI / 2, 0.95);
       } else if (type === 'meat_stick') {
-        // Haste longa de madeira com um pedaço irregular de carne crua escura espetado na ponta!
-        addPart(f.mesh, poleFragGeom, woodFragMat, -0.12, 0.06, 0, 0, 0, 0, 1.0);
-        addPart(f.mesh, meatChunkGeom, meatStickMat, 0.48, 0.08, 0, 0.3, 0.5, 0.2, 1.22, 0.95, 1.05);
-        f.stickLife = 11.0 + Math.random() * 6.0;
+        // Haste longa de madeira com pedaço irregular de carne crua escura espetado na ponta!
+        addPart(f.mesh, poleFragGeom, woodFragMat, 0.56, 0.0, 0, 0, 0, 0, 1.0);
+        addPart(f.mesh, meatChunkGeom, meatStickMat, 1.18, 0.0, 0, 0.3, 0.5, 0.2, 1.28, 0.98, 1.08);
+        f.stickLife = 16.0 + Math.random() * 6.0;
+        f.stickMaxLife = f.stickLife;
       } else {
         addPart(f.mesh, ironFragGeom, ironFragMat, 0, 0.03, 0);
       }
@@ -1568,12 +1569,26 @@
         return null;
       },
 
+      // Finca a Vara com Carne verticalmente no chão (atrai os ratos e desgasta a base até quebrar!)
+      plantMeatStickFromHand(f, x, z) {
+        if (!f || f.type !== 'meat_stick') return false;
+        f.location = 'planted_stick';
+        f.pos.set(x, 0.0, z);
+        f.vel.set(0, 0, 0);
+        f.rotY = Math.random() * Math.PI * 2;
+        f.mesh.position.set(x, 0.0, z);
+        f.mesh.rotation.set(0, f.rotY, Math.PI / 2);
+        f.mesh.visible = true;
+        torchApi.emitFlintSparks(x, 0.28, z, false);
+        return true;
+      },
+
       hitTestGroundFragment(worldX, worldZ) {
         let best = null;
         let bestDist = 1.08;
         for (let i = 0; i < fragments.length; i++) {
           const f = fragments[i];
-          if (f.location !== 'ground' && f.location !== 'entering') continue;
+          if (f.location !== 'ground' && f.location !== 'entering' && f.location !== 'planted_stick') continue;
           const d = Math.hypot(worldX - f.pos.x, worldZ - f.pos.z);
           if (d < bestDist) {
             bestDist = d;
@@ -2005,6 +2020,25 @@
             continue;
           }
 
+          if (f.location === 'planted_stick') {
+            // Vara com Carne fincada no chão: balança e inclina conforme a base vai se desgastando pelos ratos!
+            const maxL = f.stickMaxLife || 18.0;
+            const wear = Math.max(0, Math.min(1, 1.0 - f.stickLife / maxL));
+            const wobble = Math.sin(time * (6.0 + wear * 16.0) + f.id) * (0.04 + wear * 0.22);
+            const lean = wear * 0.42;
+            f.mesh.visible = true;
+            f.mesh.position.set(f.pos.x, 0.0, f.pos.z);
+            f.mesh.rotation.set(wobble * 0.6, f.rotY, Math.PI / 2 - lean + wobble);
+            if (f.stickLife <= 0) {
+              // Quebrou! A carne cai no chão ali mesmo para os ratos devorarem!
+              if (baitApi) baitApi.throwMeat(f.pos.x, f.pos.z);
+              torchApi.emitFlintSparks(f.pos.x, 0.45, f.pos.z, false);
+              f.location = 'inactive';
+              f.mesh.visible = false;
+            }
+            continue;
+          }
+
           if (f.location === 'left' || f.location === 'right') {
             // Oculta o mesh 3D enquanto estiver na camada de interface do baú (aparece acima da janela via overlay!)
             f.mesh.visible = !chestUiOpen;
@@ -2018,16 +2052,6 @@
               f.pos.y += (ty - f.pos.y) * followLerp;
               f.mesh.position.copy(f.pos);
               f.mesh.rotation.set(0.35, time * 0.7 + f.id, 0.2 * sign);
-            }
-            // Vara com Carne ('meat_stick'): desgasta enquanto usada no cenário e QUEBRA soltando a carne no chão!
-            if (f.type === 'meat_stick' && !chestUiOpen) {
-              f.stickLife -= dt;
-              if (f.stickLife <= 0) {
-                if (baitApi) baitApi.throwMeat(f.pos.x, f.pos.z);
-                torchApi.emitFlintSparks(f.pos.x, 1.35, f.pos.z, false);
-                f.location = 'inactive';
-                f.mesh.visible = false;
-              }
             }
           } else if (f.location === 'thrown') {
             f.vel.y -= 16.5 * dt;

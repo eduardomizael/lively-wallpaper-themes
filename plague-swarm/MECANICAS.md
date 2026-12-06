@@ -93,7 +93,7 @@ Documentação completa das mecânicas interativas, comportamento da horda e com
 | **Pano Grosso** (`thick_cloth`) | `Trapo + Trapo` | Evolui Tocha Comum → Tocha Maior e Tocha Fixa → Tocha Fixa Melhorada |
 | **Bloco de Carvão Denso** (`dense_coal`) | `Carvão + Carvão` | Combustível premium (1 slot no baú, altíssima duração) |
 | **Estopim** (`flare_bundle`) | `Carvão + Trapo` | Arremessável longe no escuro; cria clareira brilhante temporária (~6s) |
-| **Vara com Carne** (`meat_stick`) | `Cabo + Carne` | Atrai e conduz a horda por um tempo até quebrar e derrubar a carne no chão |
+| **Vara com Carne** (`meat_stick`) | `Cabo + Carne` | Finca verticalmente no chão ao soltar; atrai os ratos enquanto a base se desgasta até quebrar e derrubar a carne (pode ser arrancada e movida antes de quebrar) |
 | **Mini-Pira** (`mini_pyre`) | `Placa de Ferro + Carvão` | Pousa baixa no chão; acende com tocha acesa, afasta bem os ratos e pode ser alimentada |
 
 ### Como combinar

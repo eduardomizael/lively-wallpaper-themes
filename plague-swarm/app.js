@@ -933,24 +933,29 @@
     } else if (heldTorch) {
       torch.releaseTorch(heldTorch, vx, vy, vz);
     } else if (heldFrag) {
-      // Se soltou parado em cima do braseiro, de uma Mini-Pira ou do baú, executa a ação dedicada!
-      const isStationaryClick = totalDisp < 0.45;
-      const hitBrazierUp = Math.hypot(endX - brazierPos.x, endZ - brazierPos.z) < 1.85;
-      const hitPyreUp = sceneProps.hitTestGroundMiniPyre(endX, endZ);
-      const hitChestUp = hit ? sceneProps.hitTestChest(raycaster, hit) : false;
-      if (isStationaryClick && hitBrazierUp && sceneProps.isCombustibleFragment(heldFrag.type)) {
-        sceneProps.dropFragmentIntoBrazier(heldFrag);
-      } else if (isStationaryClick && hitPyreUp && sceneProps.isCombustibleFragment(heldFrag.type)) {
-        sceneProps.feedMiniPyre(hitPyreUp, heldFrag.type, heldFrag.potency);
-        sceneProps.consumeFragment(heldFrag);
-      } else if (isStationaryClick && hitChestUp) {
-        if (!brazier.isEmber() || params.debugChestAlwaysOpen) {
-          sceneProps.depositFragmentToChest(heldFrag);
-        } else {
-          sceneProps.triggerChestLockedFeedback();
-        }
+      // Vara com Carne: ao soltar, finca verticalmente no chão naquele ponto!
+      if (heldFrag.type === 'meat_stick') {
+        sceneProps.plantMeatStickFromHand(heldFrag, endX, endZ);
       } else {
-        sceneProps.releaseFragment(heldFrag, vx, vy, vz);
+        // Se soltou parado em cima do braseiro, de uma Mini-Pira ou do baú, executa a ação dedicada!
+        const isStationaryClick = totalDisp < 0.45;
+        const hitBrazierUp = Math.hypot(endX - brazierPos.x, endZ - brazierPos.z) < 1.85;
+        const hitPyreUp = sceneProps.hitTestGroundMiniPyre(endX, endZ);
+        const hitChestUp = hit ? sceneProps.hitTestChest(raycaster, hit) : false;
+        if (isStationaryClick && hitBrazierUp && sceneProps.isCombustibleFragment(heldFrag.type)) {
+          sceneProps.dropFragmentIntoBrazier(heldFrag);
+        } else if (isStationaryClick && hitPyreUp && sceneProps.isCombustibleFragment(heldFrag.type)) {
+          sceneProps.feedMiniPyre(hitPyreUp, heldFrag.type, heldFrag.potency);
+          sceneProps.consumeFragment(heldFrag);
+        } else if (isStationaryClick && hitChestUp) {
+          if (!brazier.isEmber() || params.debugChestAlwaysOpen) {
+            sceneProps.depositFragmentToChest(heldFrag);
+          } else {
+            sceneProps.triggerChestLockedFeedback();
+          }
+        } else {
+          sceneProps.releaseFragment(heldFrag, vx, vy, vz);
+        }
       }
     } else if (baitSystem.holding[hand]) {
       baitSystem.throwMeatFromHand(hand, vx, vy, vz);
@@ -977,8 +982,14 @@
       if (ftr) sceneProps.plantFixedTorchFromHand(ftr, torch.cursorPos.x + 0.5, torch.cursorPos.z);
       if (mpl) sceneProps.plantMiniPyreFromHand(mpl, torch.cursorPos.x - 0.5, torch.cursorPos.z);
       if (mpr) sceneProps.plantMiniPyreFromHand(mpr, torch.cursorPos.x + 0.5, torch.cursorPos.z);
-      if (fl) sceneProps.releaseFragment(fl, 0, 0.3, 0);
-      if (fr) sceneProps.releaseFragment(fr, 0, 0.3, 0);
+      if (fl) {
+        if (fl.type === 'meat_stick') sceneProps.plantMeatStickFromHand(fl, torch.cursorPos.x - 0.5, torch.cursorPos.z);
+        else sceneProps.releaseFragment(fl, 0, 0.3, 0);
+      }
+      if (fr) {
+        if (fr.type === 'meat_stick') sceneProps.plantMeatStickFromHand(fr, torch.cursorPos.x + 0.5, torch.cursorPos.z);
+        else sceneProps.releaseFragment(fr, 0, 0.3, 0);
+      }
       if (baitSystem.holding.left) baitSystem.throwMeatFromHand('left', 0, 0.3, 0);
       if (baitSystem.holding.right) baitSystem.throwMeatFromHand('right', 0, 0.3, 0);
     }
