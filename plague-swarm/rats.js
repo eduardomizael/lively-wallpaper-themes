@@ -813,6 +813,7 @@
 
         // Adiciona fragmentos e Tochas Fixas apagadas carregados nas mãos + Varas com Carne fincadas no chão!
         const plantedMeatSticks = [];
+        const heldMeats = [];
         if (propsSys) {
           const frags = propsSys.fragments || [];
           for (let fIdx = 0; fIdx < frags.length; fIdx++) {
@@ -824,15 +825,20 @@
                 plantedMeatSticks.push({ frag: f, x: f.pos.x, z: f.pos.z, bites: 0 });
               }
             } else if (!inUiLayer && params.interactiveMouse && (f.location === 'left' || f.location === 'right')) {
-              const dB = Math.hypot(f.pos.x - brazier.position.x, f.pos.z - brazier.position.z);
-              heldNonMeatItems.push({
-                kind: 'frag',
-                ref: f,
-                x: f.pos.x,
-                z: f.pos.z,
-                attract: !holdingLitTorch && dB > brazierRad * 0.88,
-                hits: 0,
-              });
+              if (f.type === 'meat_stick') {
+                // Vara com Carne na mão: mesmo comportamento da carne (ratos se aglomeram em volta da luz e derrubam se encostar!)
+                heldMeats.push({ hand: f.location, frag: f, x: f.pos.x, z: f.pos.z, hits: 0, attractRad: holdingLitTorch ? 11.0 : 6.5 });
+              } else {
+                const dB = Math.hypot(f.pos.x - brazier.position.x, f.pos.z - brazier.position.z);
+                heldNonMeatItems.push({
+                  kind: 'frag',
+                  ref: f,
+                  x: f.pos.x,
+                  z: f.pos.z,
+                  attract: !holdingLitTorch && dB > brazierRad * 0.88,
+                  hits: 0,
+                });
+              }
             }
           }
           if (!inUiLayer && params.interactiveMouse) {
@@ -902,7 +908,6 @@
         }
 
         // Carne segurada na mão esquerda ou direita (somente no ambiente 3D, fora da UI do baú!)
-        const heldMeats = [];
         if (!inUiLayer && baitSys && params.interactiveMouse) {
           const hNames = ['left', 'right'];
           for (let h = 0; h < 2; h++) {
@@ -1373,10 +1378,14 @@
           }
         }
 
-        // Se a carne segurada na mão encostou nos ratos (após a janela de reação), ela cai no chão!
+        // Se a carne (ou Vara com Carne) segurada na mão encostou nos ratos (após a janela de reação), cai no chão para ser consumida!
         for (let m = 0; m < heldMeats.length; m++) {
           if (heldMeats[m].hits >= 2) {
-            baitSys.dropHeldMeat(heldMeats[m].hand);
+            if (heldMeats[m].frag && propsSys) {
+              propsSys.knockFragmentOutOfHand(heldMeats[m].frag);
+            } else {
+              baitSys.dropHeldMeat(heldMeats[m].hand);
+            }
           }
         }
 

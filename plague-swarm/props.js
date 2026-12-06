@@ -1615,8 +1615,16 @@
       },
 
       // Quando qualquer fragmento na mão encosta nos ratos, é derrubado imediatamente no chão!
+      // Se for uma Vara com Carne ('meat_stick'), ao cair no chão os ratos já atacam e consomem a carne!
       knockFragmentOutOfHand(f) {
         if (!f || (f.location !== 'left' && f.location !== 'right')) return false;
+        if (f.type === 'meat_stick') {
+          if (baitApi) baitApi.throwMeat(f.pos.x, f.pos.z);
+          torchApi.emitFlintSparks(f.pos.x, 0.55, f.pos.z, false);
+          f.location = 'inactive';
+          f.mesh.visible = false;
+          return true;
+        }
         const ang = Math.random() * Math.PI * 2;
         const spd = 1.0 + Math.random() * 0.9;
         this.releaseFragment(f, Math.cos(ang) * spd, 0.85, Math.sin(ang) * spd);
