@@ -64,6 +64,15 @@ body::after {
   display: none !important;
 }
 
+.lil-gui.debug-gui {
+  top: 12px !important;
+  left: 12px !important;
+  right: auto !important;
+  border-color: rgba(120, 210, 150, 0.28);
+  --title-background-color: rgba(18, 34, 24, 0.92);
+  --title-text-color: #c8f5d6;
+}
+
 /* Janela rústica fosca de 6 nichos do Baú — ZERO texto, leitura 100% visual */
 .chest-modal {
   position: fixed;

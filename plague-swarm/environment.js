@@ -1031,7 +1031,28 @@
         return false;
       },
 
-      update(dt, time, radiusScale) {
+      // Helpers de Debug para testes rápidos
+      debugSetState(mode) {
+        if (mode === 'ember') {
+          this.state = 'ember';
+          this.flare = 0;
+          this.coalReserve = 0;
+          this.pendingFlare = 0;
+          this.stirBoost = 0;
+        } else if (mode === 'max') {
+          this.state = 'lit';
+          this.flare = 2.15;
+          this.coalReserve = 2.0;
+          this.stirBoost = 0.5;
+        } else {
+          this.state = 'lit';
+          this.flare = 1.0;
+          this.coalReserve = 0.9;
+          this.stirBoost = 0.25;
+        }
+      },
+
+      update(dt, time, radiusScale, infiniteFuel) {
         const safeDt = Math.min(0.05, Math.max(0.001, dt || 0.016));
 
         // Decaimento suave do pico momentâneo ("mexida no fogo" estabilizando)
@@ -1040,7 +1061,7 @@
         }
 
         // 1. Dinâmica de queima (quanto mais forte a chama, mais depressa consome!)
-        if (this.state === 'lit') {
+        if (this.state === 'lit' && !infiniteFuel) {
           if (this.coalReserve > 0.001) {
             const coalConsume = Math.min(this.coalReserve, safeDt * (0.011 + 0.007 * Math.min(1.6, this.flare)));
             this.coalReserve -= coalConsume;

@@ -974,6 +974,42 @@
         return ft;
       },
 
+      // Helpers de Debug para testes rápidos
+      debugSpawnNearBrazier(type) {
+        let slot = findInactiveFragmentSlot();
+        if (!slot) {
+          slot = fragments[Math.floor(Math.random() * fragments.length)];
+        }
+        const ang = Math.random() * Math.PI * 2;
+        const dist = 2.6 + Math.random() * 1.1;
+        applyFragmentVisual(slot, type, 0.85 + Math.random() * 0.45);
+        slot.location = 'ground';
+        slot.pos.set(bx + Math.cos(ang) * dist, type === 'coal' ? 0.11 : 0.07, bz + Math.sin(ang) * dist);
+        slot.vel.set(0, 0, 0);
+        slot.rotY = Math.random() * Math.PI * 2;
+        slot.dragTimer = 0;
+        slot.dragCooldown = 4.0;
+        slot.mesh.position.copy(slot.pos);
+        slot.mesh.rotation.set(0.08, slot.rotY, 0.05);
+        slot.mesh.visible = true;
+        return slot;
+      },
+
+      debugForceBorderSpawn(brazierRad) {
+        return trySpawnEnteringFragment(brazierRad || 4.5);
+      },
+
+      debugFillChest() {
+        const pool = ['wood', 'coal', 'cloth', 'iron', 'pole'];
+        for (let i = 0; i < chestSlots.length; i++) {
+          chestSlots[i] = {
+            type: pool[i % pool.length],
+            potency: 0.75 + Math.random() * 0.65,
+          };
+        }
+        if (onChestChangeCb) onChestChangeCb(chestSlots, chestUiOpen);
+      },
+
       // Consome dois fragmentos das mãos ao completar um crafting LMB + RMB
       consumeFragment(f) {
         if (!f) return;
@@ -1348,17 +1384,19 @@
             }
           }
 
-          if (ft.burnState === 'burning') {
-            ft.burnTimer -= dt;
-            if (ft.burnTimer <= 0) {
-              ft.burnState = 'dying';
-              ft.burnTimer = 0;
-            }
-          } else if (ft.burnState === 'dying') {
-            ft.dyingTimer -= dt;
-            if (ft.dyingTimer <= 0) {
-              ft.burnState = 'out';
-              ft.dyingTimer = 0;
+          if (!params || !params.debugInfiniteTorches) {
+            if (ft.burnState === 'burning') {
+              ft.burnTimer -= dt;
+              if (ft.burnTimer <= 0) {
+                ft.burnState = 'dying';
+                ft.burnTimer = 0;
+              }
+            } else if (ft.burnState === 'dying') {
+              ft.dyingTimer -= dt;
+              if (ft.dyingTimer <= 0) {
+                ft.burnState = 'out';
+                ft.dyingTimer = 0;
+              }
             }
           }
 

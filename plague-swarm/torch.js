@@ -819,6 +819,28 @@
         }
       },
 
+      // Helpers de Debug: trazer as 3 tochas principais para perto do braseiro e/ou acender todas
+      debugResetTorchesNearBrazier() {
+        for (let i = 0; i < Math.min(3, torches.length); i++) {
+          const t = torches[i];
+          const sp = initialSpawns[i];
+          t.location = 'ground';
+          t.ratContaminated = false;
+          t.vel.set(0, 0, 0);
+          t.pos.set(sp.x, 0.11, sp.z);
+          t.groundRotY = sp.rotY;
+          t.group.visible = true;
+        }
+      },
+
+      debugIgniteAllTorches() {
+        for (let i = 0; i < torches.length; i++) {
+          if (torches[i].location !== 'consumed') {
+            igniteTorch(torches[i], true);
+          }
+        }
+      },
+
       update(dt, time, params, brazier, handsBusyCount) {
         const bPos = brazier ? brazier.position : null;
         const brazierCanLight = brazier ? brazier.canLightTorch() : true;
@@ -857,8 +879,8 @@
             const vzM = (t.pos.z - t.prevPos.z) / Math.max(0.001, dt);
             moveSpeed = Math.hypot(vxM, vzM);
 
-            // Movimento muito rápido apaga o fogo pelo vento!
-            if (t.burnState !== 'out') {
+            // Movimento muito rápido apaga o fogo pelo vento (desativado no modo debugInfiniteTorches)!
+            if (t.burnState !== 'out' && !params.debugInfiniteTorches) {
               if (moveSpeed > 23.0) {
                 extinguishTorch(t, true);
               } else if (moveSpeed > MAX_SAFE_SPEED) {
@@ -930,17 +952,19 @@
             t.torchProp.rotation.set(Math.PI / 2 - 0.06, t.groundRotY, 0.12);
           }
 
-          // Evolução da combustão (vale tanto na mão quanto deixada acesa no chão!)
-          if (t.burnState === 'burning') {
-            t.burnTimer -= dt;
-            if (t.burnTimer <= 0) {
-              t.burnState = 'dying';
-              t.burnTimer = 0;
-            }
-          } else if (t.burnState === 'dying') {
-            t.dyingTimer -= dt;
-            if (t.dyingTimer <= 0) {
-              extinguishTorch(t, false);
+          // Evolução da combustão (congelada se debugInfiniteTorches estiver ativo!)
+          if (!params.debugInfiniteTorches) {
+            if (t.burnState === 'burning') {
+              t.burnTimer -= dt;
+              if (t.burnTimer <= 0) {
+                t.burnState = 'dying';
+                t.burnTimer = 0;
+              }
+            } else if (t.burnState === 'dying') {
+              t.dyingTimer -= dt;
+              if (t.dyingTimer <= 0) {
+                extinguishTorch(t, false);
+              }
             }
           }
 

@@ -3,6 +3,7 @@
 
   const urlParams = new URLSearchParams(window.location.search);
   const isPreview = urlParams.has('preview');
+  const isDebug = urlParams.has('debug') || isPreview;
   const isDemoBait = urlParams.has('demoBait');
 
   const params = {
@@ -19,6 +20,11 @@
     relightAtBrazier: true,
     interactiveMouse: true,
     showGui: isPreview,
+    // Flags de Debug (somente para testes no preview/debug)
+    debugInfiniteTorches: false,
+    debugInfiniteBrazier: false,
+    debugInstantCraft: false,
+    debugChestAlwaysOpen: false,
     igniteTorch: () => {
       if (torch) {
         const t = torch.getAnyHeldTorch() || torch.torches[0];
@@ -419,9 +425,9 @@
         syncCanvasCursor();
         return;
       }
-      // 2) Fragmento na mão + clicou no BAÚ -> se braseiro aceso, abre tampa, guarda e fecha!
+      // 2) Fragmento na mão + clicou no BAÚ -> se braseiro aceso (ou debug), abre tampa, guarda e fecha!
       if (heldFrag && hitChest) {
-        if (!brazier.isEmber()) {
+        if (!brazier.isEmber() || params.debugChestAlwaysOpen) {
           sceneProps.depositFragmentToChest(heldFrag);
         } else {
           sceneProps.triggerChestLockedFeedback();
@@ -518,8 +524,8 @@
         return;
       }
 
-      // Nenhum item atrás do baú -> abre/fecha o baú (somente se o braseiro estiver aceso!)
-      if (!brazier.isEmber()) {
+      // Nenhum item atrás do baú -> abre/fecha o baú (somente se o braseiro estiver aceso ou em modo debug!)
+      if (!brazier.isEmber() || params.debugChestAlwaysOpen) {
         sceneProps.setChestOpen(!sceneProps.isChestOpen());
       } else {
         sceneProps.triggerChestLockedFeedback();
@@ -639,6 +645,8 @@
     if (toolGuiCtrl) toolGuiCtrl.updateDisplay();
   }
 
+  let debugGui = null;
+
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       if (sceneProps.isChestOpen()) {
@@ -646,6 +654,8 @@
       } else {
         setActiveTool(0);
       }
+    } else if (e.key === 'F2' && debugGui) {
+      debugGui.domElement.classList.toggle('hidden-gui');
     }
   });
 
@@ -737,6 +747,55 @@
     if (!params.showGui) {
       gui.domElement.classList.add('hidden-gui');
     }
+
+    // Painel dedicado de Debug para testes (canto superior esquerdo — alternável com F2, aberto em ?preview / ?debug)
+    debugGui = new window.lil.GUI({ title: 'Debug · Testes (F2)' });
+    debugGui.domElement.classList.add('debug-gui');
+    if (!isDebug) {
+      debugGui.domElement.classList.add('hidden-gui');
+    }
+
+    const debugActions = {
+      brazierLit: () => brazier.debugSetState('lit'),
+      brazierMax: () => brazier.debugSetState('max'),
+      brazierEmber: () => brazier.debugSetState('ember'),
+      igniteAllTorches: () => torch.debugIgniteAllTorches(),
+      resetTorches: () => torch.debugResetTorchesNearBrazier(),
+      placeFixedTorch: () => sceneProps.placeFixedTorch(brazierPos.x - 4.0, brazierPos.z + 2.4, true),
+      spawnWood: () => sceneProps.debugSpawnNearBrazier('wood'),
+      spawnCoal: () => sceneProps.debugSpawnNearBrazier('coal'),
+      spawnCloth: () => sceneProps.debugSpawnNearBrazier('cloth'),
+      spawnIron: () => sceneProps.debugSpawnNearBrazier('iron'),
+      spawnPole: () => sceneProps.debugSpawnNearBrazier('pole'),
+      forceBorderFrag: () => sceneProps.debugForceBorderSpawn(brazier.effectiveRadius),
+      fillChest: () => sceneProps.debugFillChest(),
+      upgradeChest: () => sceneProps.upgradeChest(),
+    };
+
+    const fToggles = debugGui.addFolder('Travas de Teste');
+    fToggles.add(params, 'debugInfiniteTorches').name('Tochas não apagam');
+    fToggles.add(params, 'debugInfiniteBrazier').name('Braseiro não apaga');
+    fToggles.add(params, 'debugInstantCraft').name('Crafting instantâneo');
+    fToggles.add(params, 'debugChestAlwaysOpen').name('Baú abre no escuro');
+
+    const fFire = debugGui.addFolder('Braseiro & Tochas');
+    fFire.add(debugActions, 'brazierLit').name('Acender Braseiro (Normal)');
+    fFire.add(debugActions, 'brazierMax').name('Chama Máxima no Braseiro');
+    fFire.add(debugActions, 'brazierEmber').name('Apagar Braseiro (Brasas)');
+    fFire.add(debugActions, 'igniteAllTorches').name('Acender Todas as Tochas');
+    fFire.add(debugActions, 'resetTorches').name('Trazer 3 Tochas p/ Braseiro');
+    fFire.add(debugActions, 'placeFixedTorch').name('Fincar Tocha Fixa Acesa');
+
+    const fSpawn = debugGui.addFolder('Gerar Materiais & Baú');
+    fSpawn.add(debugActions, 'spawnWood').name('+ Madeira (perto)');
+    fSpawn.add(debugActions, 'spawnCoal').name('+ Carvão (perto)');
+    fSpawn.add(debugActions, 'spawnCloth').name('+ Trapo (perto)');
+    fSpawn.add(debugActions, 'spawnIron').name('+ Ferro (perto)');
+    fSpawn.add(debugActions, 'spawnPole').name('+ Cabo (perto)');
+    fSpawn.add(debugActions, 'forceBorderFrag').name('Forçar Entrada das Bordas');
+    fSpawn.add(debugActions, 'fillChest').name('Encher Baú (Misto)');
+    fSpawn.add(debugActions, 'upgradeChest').name('Upgrade Baú (6 → 9)');
+    fSpawn.close();
   }
 
   function syncGuiVisibility() {
@@ -817,7 +876,8 @@
       if (!stillValid) {
         cancelCrafting();
       } else {
-        crafting.progress += dt / rec.duration;
+        const craftDur = params.debugInstantCraft ? 0.15 : rec.duration;
+        crafting.progress += dt / craftDur;
         updateCraftLoaderVisual();
         if (crafting.progress >= 1.0) {
           if (rec.id === 'common_torch') {
@@ -846,9 +906,9 @@
       }
     }
 
-    brazier.update(dt, elapsedTime, params.brazierRadiusScale);
-    // Se o braseiro apagar (virar brasa) enquanto a janela do baú estiver aberta, fecha o baú!
-    if (sceneProps.isChestOpen() && brazier.isEmber()) {
+    brazier.update(dt, elapsedTime, params.brazierRadiusScale, params.debugInfiniteBrazier);
+    // Se o braseiro apagar (virar brasa) enquanto a janela do baú estiver aberta, fecha o baú (exceto modo debug)!
+    if (sceneProps.isChestOpen() && brazier.isEmber() && !params.debugChestAlwaysOpen) {
       sceneProps.setChestOpen(false);
     }
     sceneProps.update(dt, elapsedTime, params, torch.cursorPos, busyCount, brazier, crafting.active ? crafting.progress : 0);
