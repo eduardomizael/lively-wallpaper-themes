@@ -1086,6 +1086,27 @@
         return true;
       },
 
+      // Devolve um fragmento da mão diretamente para um slot vazio da janela do baú!
+      putFragmentInChestSlot(f, slotIdx) {
+        if (!f || slotIdx < 0 || slotIdx >= chestSlots.length || chestSlots[slotIdx]) return false;
+        chestSlots[slotIdx] = { type: f.type, potency: f.potency };
+        f.location = 'inactive';
+        f.mesh.visible = false;
+        if (onChestChangeCb) onChestChangeCb(chestSlots, chestUiOpen);
+        return true;
+      },
+
+      // Troca um fragmento da mão pelo item que já está em um slot ocupado da janela do baú!
+      swapFragmentWithChestSlot(f, slotIdx, hand) {
+        if (!f || slotIdx < 0 || slotIdx >= chestSlots.length || !chestSlots[slotIdx]) return false;
+        const prevSlot = chestSlots[slotIdx];
+        chestSlots[slotIdx] = { type: f.type, potency: f.potency };
+        applyFragmentVisual(f, prevSlot.type, prevSlot.potency);
+        f.location = hand;
+        if (onChestChangeCb) onChestChangeCb(chestSlots, chestUiOpen);
+        return true;
+      },
+
       // Retira um fragmento de um dos 6 slots da janela do baú direto para a mão escolhida!
       takeFragmentFromChestSlot(slotIdx, hand, startX, startZ) {
         if (slotIdx < 0 || slotIdx >= chestSlots.length) return false;

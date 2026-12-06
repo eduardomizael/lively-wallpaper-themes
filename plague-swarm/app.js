@@ -261,10 +261,28 @@
         ev.stopPropagation();
         if (ev.button !== 0 && ev.button !== 2) return;
         const hand = ev.button === 0 ? 'left' : 'right';
-        if (!item || hasItemInHand(hand)) return;
-        sceneProps.takeFragmentFromChestSlot(i, hand, torch.handAnchor.x, torch.handAnchor.z);
-        syncHandOverlay();
-        syncCanvasCursor();
+        const heldFrag = sceneProps.getHeldFragment(hand);
+
+        if (!item) {
+          // Slot vazio + fragmento naquela mão -> devolve o fragmento para o baú!
+          if (heldFrag) {
+            sceneProps.putFragmentInChestSlot(heldFrag, i);
+            syncHandOverlay();
+            syncCanvasCursor();
+          }
+          return;
+        }
+
+        // Slot ocupado: se a mão estiver vazia, pega; se estiver com outro fragmento, troca (swap)!
+        if (!hasItemInHand(hand)) {
+          sceneProps.takeFragmentFromChestSlot(i, hand, torch.handAnchor.x, torch.handAnchor.z);
+          syncHandOverlay();
+          syncCanvasCursor();
+        } else if (heldFrag) {
+          sceneProps.swapFragmentWithChestSlot(heldFrag, i, hand);
+          syncHandOverlay();
+          syncCanvasCursor();
+        }
       });
       slotBtn.addEventListener('contextmenu', (ev) => ev.preventDefault());
       chestSlotsEl.appendChild(slotBtn);
