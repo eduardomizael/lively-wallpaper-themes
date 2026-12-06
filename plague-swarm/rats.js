@@ -762,7 +762,22 @@
           }
         }
 
-        // Fragmentos de carvão/madeira pousados no chão: se ratos chegarem neles, arrastam para mais longe!
+        // Adiciona também todas as Tochas Fixas fincadas no chão que estiverem acesas!
+        if (propsSys && propsSys.fixedTorches) {
+          for (let ftIdx = 0; ftIdx < propsSys.fixedTorches.length; ftIdx++) {
+            const ft = propsSys.fixedTorches[ftIdx];
+            if (!ft.active || ft.intensity <= 0.02) continue;
+            const rad = 4.45 * rScale * (0.38 + 0.62 * Math.min(1.0, ft.intensity));
+            litTorches.push({
+              x: ft.pos.x,
+              z: ft.pos.z,
+              rad,
+              intensity: ft.intensity,
+            });
+          }
+        }
+
+        // Fragmentos de carvão/madeira/trapo/ferro pousados no chão: ratos podem movimentá-los!
         const groundFragments = [];
         if (propsSys && propsSys.fragments) {
           for (let fIdx = 0; fIdx < propsSys.fragments.length; fIdx++) {
@@ -1229,20 +1244,40 @@
         ratMat.uniforms.uBrazierPower.value = brazier.currentFlicker;
         ratMat.uniforms.uBrazierRadius.value = Math.max(2.2, brazierRad * 2.4);
 
-        const t0 = allTorches[0];
-        const t1 = allTorches[1];
-        const t2 = allTorches[2];
-        if (t0) {
-          ratMat.uniforms.uTorch0Pos.value.copy(t0.light.position);
-          ratMat.uniforms.uTorch0Power.value = t0.intensity;
+        // Coleta as até 3 luzes de tochas mais fortes (portáteis + fixas) para iluminar o pelo dos ratos
+        const shaderLights = [];
+        for (let ti = 0; ti < allTorches.length; ti++) {
+          if (allTorches[ti].intensity > 0.01) {
+            shaderLights.push({ pos: allTorches[ti].light.position, power: allTorches[ti].intensity });
+          }
         }
-        if (t1) {
-          ratMat.uniforms.uTorch1Pos.value.copy(t1.light.position);
-          ratMat.uniforms.uTorch1Power.value = t1.intensity;
+        if (propsSys && propsSys.fixedTorches) {
+          for (let fi = 0; fi < propsSys.fixedTorches.length; fi++) {
+            const ft = propsSys.fixedTorches[fi];
+            if (ft.active && ft.intensity > 0.01) {
+              shaderLights.push({ pos: ft.light.position, power: ft.intensity });
+            }
+          }
         }
-        if (t2) {
-          ratMat.uniforms.uTorch2Pos.value.copy(t2.light.position);
-          ratMat.uniforms.uTorch2Power.value = t2.intensity;
+        shaderLights.sort((a, b) => b.power - a.power);
+
+        if (shaderLights[0]) {
+          ratMat.uniforms.uTorch0Pos.value.copy(shaderLights[0].pos);
+          ratMat.uniforms.uTorch0Power.value = shaderLights[0].power;
+        } else {
+          ratMat.uniforms.uTorch0Power.value = 0.0;
+        }
+        if (shaderLights[1]) {
+          ratMat.uniforms.uTorch1Pos.value.copy(shaderLights[1].pos);
+          ratMat.uniforms.uTorch1Power.value = shaderLights[1].power;
+        } else {
+          ratMat.uniforms.uTorch1Power.value = 0.0;
+        }
+        if (shaderLights[2]) {
+          ratMat.uniforms.uTorch2Pos.value.copy(shaderLights[2].pos);
+          ratMat.uniforms.uTorch2Power.value = shaderLights[2].power;
+        } else {
+          ratMat.uniforms.uTorch2Power.value = 0.0;
         }
         ratMat.uniforms.uTorchRadius.value = 9.0 * rScale;
 

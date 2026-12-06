@@ -97,10 +97,13 @@
   // Baú 3D (6 slots), Poste Alto de Carne e Fragmentos de Carvão/Madeira
   const sceneProps = window.PlagueProps.createSceneProps(scene, brazierPos, torch, baitSystem);
 
-  // Interface da janela rústica de 6 slots do baú (ZERO texto — apenas ilustrações orgânicas dos fragmentos!)
+  // Interface da janela rústica de slots do baú (ZERO texto — apenas ilustrações orgânicas dos 4 materiais!)
   const chestModalEl = document.getElementById('chest-modal');
   const chestSlotsEl = document.getElementById('chest-slots');
   const chestCloseEl = document.getElementById('chest-close');
+  const craftLoaderEl = document.getElementById('craft-loader');
+  const craftRingFillEl = document.getElementById('craft-ring-fill');
+  const CRAFT_RING_CIRC = 144.51;
 
   function buildRusticItemSvg(type, potency) {
     const scale = (0.78 + Math.max(0, Math.min(1, (potency - 0.6) / 0.85)) * 0.36).toFixed(2);
@@ -112,6 +115,27 @@
         `<path d="M19 31 L42 19 M25 34 L48 21 M14 35 L29 27" stroke="#3b2615" stroke-width="1.6" stroke-linecap="round"/>` +
         `<path d="M51 15 L56 15 L54 21 L49 22 Z" fill="#a8845a"/>` +
         `<ellipse cx="32" cy="27" rx="3.2" ry="1.8" transform="rotate(-26 32 27)" fill="#462e1a"/>` +
+        `</svg>`
+      );
+    }
+    if (type === 'cloth') {
+      return (
+        `<svg class="chest-item-svg" width="56" height="48" viewBox="0 0 60 52" style="transform:scale(${scale})">` +
+        `<path d="M12 16 L28 10 L48 15 L45 28 L51 37 L35 42 L24 38 L10 41 L14 27 Z" fill="#8f7e67" stroke="#332a20" stroke-width="2" stroke-linejoin="round"/>` +
+        `<path d="M16 20 Q30 14 44 19 M14 29 Q28 24 43 30 M16 36 Q29 33 42 37" fill="none" stroke="#534636" stroke-width="1.5" stroke-linecap="round"/>` +
+        `<path d="M22 13 L25 38 M36 12 L34 40" stroke="#6d5e4b" stroke-width="1.1" opacity="0.55"/>` +
+        `</svg>`
+      );
+    }
+    if (type === 'iron') {
+      return (
+        `<svg class="chest-item-svg" width="58" height="46" viewBox="0 0 64 52" style="transform:scale(${scale})">` +
+        `<polygon points="10,33 17,17 52,13 55,25 46,37 14,39" fill="#463d39" stroke="#1a1513" stroke-width="2" stroke-linejoin="round"/>` +
+        `<polygon points="17,17 52,13 49,21 15,24" fill="#635650" opacity="0.8"/>` +
+        `<path d="M19 29 L46 25 M26 19 L22 36" stroke="#2c2420" stroke-width="1.5"/>` +
+        `<circle cx="21" cy="23" r="2.2" fill="#251d1a"/>` +
+        `<circle cx="45" cy="29" r="2.2" fill="#251d1a"/>` +
+        `<path d="M32 22 L40 20 L38 26 L30 27 Z" fill="#704327" opacity="0.55"/>` +
         `</svg>`
       );
     }
@@ -130,6 +154,7 @@
   function renderChestModal(slots, isOpen) {
     if (!chestModalEl || !chestSlotsEl) return;
     chestModalEl.classList.toggle('hidden', !isOpen);
+    chestModalEl.classList.toggle('tier-2', slots.length > 9);
     if (!isOpen) return;
 
     chestSlotsEl.innerHTML = '';
@@ -223,15 +248,69 @@
 
   let elapsedTime = 0;
 
-  // Estado de arraste por mão para soltar (clique parado) ou arremessar (arrastar e soltar)
+  // Modo demonstração opcional (?demoCraft) para inspeção visual de tocha fixa + baú melhorado
+  if (urlParams.has('demoCraft')) {
+    sceneProps.placeFixedTorch(brazierPos.x - 4.4, brazierPos.z + 2.8, true);
+  }
+
+  // Estado de arraste por mão e estado de crafting (LMB + RMB simultâneos)
   const dragState = { left: null, right: null };
+  const buttonsDown = { left: false, right: false };
+  const lastClientPos = { x: window.innerWidth * 0.5, y: window.innerHeight * 0.5 };
+  const crafting = {
+    active: false,
+    recipe: null,
+    progress: 0,
+    suppressRelease: { left: false, right: false },
+  };
+
+  function detectCraftRecipe() {
+    const fL = sceneProps.getHeldFragment('left');
+    const fR = sceneProps.getHeldFragment('right');
+    if (!fL || !fR) return null;
+    const a = fL.type;
+    const b = fR.type;
+    if ((a === 'wood' && b === 'cloth') || (a === 'cloth' && b === 'wood')) {
+      return { id: 'fixed_torch', duration: 1.55, fL, fR };
+    }
+    if (((a === 'wood' && b === 'iron') || (a === 'iron' && b === 'wood')) && sceneProps.canUpgradeChest()) {
+      return { id: 'chest_upgrade', duration: 1.80, fL, fR };
+    }
+    return null;
+  }
+
+  function updateCraftLoaderVisual() {
+    if (!craftLoaderEl || !craftRingFillEl) return;
+    if (!crafting.active) {
+      craftLoaderEl.classList.add('hidden');
+      return;
+    }
+    craftLoaderEl.classList.remove('hidden');
+    craftLoaderEl.style.left = `${lastClientPos.x}px`;
+    craftLoaderEl.style.top = `${lastClientPos.y}px`;
+    const offset = CRAFT_RING_CIRC * (1.0 - Math.max(0, Math.min(1, crafting.progress)));
+    craftRingFillEl.style.strokeDashoffset = offset.toFixed(2);
+  }
+
+  function cancelCrafting() {
+    if (!crafting.active) return;
+    crafting.active = false;
+    crafting.recipe = null;
+    crafting.progress = 0;
+    updateCraftLoaderVisual();
+  }
 
   window.addEventListener('pointermove', (e) => {
+    lastClientPos.x = e.clientX;
+    lastClientPos.y = e.clientY;
     if (!params.interactiveMouse) return;
     const hit = projectToGround(e.clientX, e.clientY);
     if (!hit) return;
 
     torch.setCursorTarget(hit.x, hit.z);
+    if (crafting.active) {
+      updateCraftLoaderVisual();
+    }
 
     // Registra amostras recentes do gesto de arraste para direção e distância do lançamento
     const hNames = ['left', 'right'];
@@ -260,12 +339,32 @@
     if (e.button !== 0 && e.button !== 2) return;
     if (e.target && e.target.closest && (e.target.closest('.lil-gui') || e.target.closest('#chest-modal'))) return;
 
+    lastClientPos.x = e.clientX;
+    lastClientPos.y = e.clientY;
     const hit = projectToGround(e.clientX, e.clientY);
     if (!hit) return;
     torch.setCursorTarget(hit.x, hit.z);
 
     const hand = e.button === 0 ? 'left' : 'right';
     const otherHand = hand === 'left' ? 'right' : 'left';
+    buttonsDown[hand] = true;
+
+    // Se AMBOS os botões (Esq. + Dir.) estão pressionados com dois materiais combináveis nas mãos -> inicia CRAFTING!
+    if (buttonsDown.left && buttonsDown.right) {
+      const recipe = detectCraftRecipe();
+      if (recipe) {
+        dragState.left = null;
+        dragState.right = null;
+        crafting.active = true;
+        crafting.recipe = recipe;
+        crafting.progress = 0;
+        crafting.suppressRelease.left = true;
+        crafting.suppressRelease.right = true;
+        updateCraftLoaderVisual();
+        return;
+      }
+    }
+
     const hitChest = sceneProps.hitTestChest(raycaster, hit);
     const hitBrazier = Math.hypot(hit.x - brazierPos.x, hit.z - brazierPos.z) < 1.85;
 
@@ -277,8 +376,8 @@
     // Se a mão clicada já segura um item:
     if (hasItemInHand(hand)) {
       const heldFrag = sceneProps.getHeldFragment(hand);
-      // 1) Fragmento na mão + clicou no BRASEIRO -> animação dedicada caindo no braseiro + subida de chama!
-      if (heldFrag && hitBrazier) {
+      // 1) Fragmento combustível na mão + clicou no BRASEIRO -> animação dedicada caindo no braseiro + subida de chama!
+      if (heldFrag && heldFrag.type !== 'iron' && hitBrazier) {
         sceneProps.dropFragmentIntoBrazier(heldFrag);
         syncCanvasCursor();
         return;
@@ -409,6 +508,18 @@
   window.addEventListener('pointerup', (e) => {
     if (e.button !== 0 && e.button !== 2) return;
     const hand = e.button === 0 ? 'left' : 'right';
+    buttonsDown[hand] = false;
+
+    // Se soltou qualquer um dos botões no meio do crafting -> cancela o processo sem soltar os itens!
+    if (crafting.active) {
+      cancelCrafting();
+    }
+    if (crafting.suppressRelease[hand]) {
+      crafting.suppressRelease[hand] = false;
+      dragState[hand] = null;
+      return;
+    }
+
     const ds = dragState[hand];
     if (!ds) return;
     dragState[hand] = null;
@@ -639,22 +750,51 @@
     elapsedTime += dt;
 
     const busyCount = getHandsBusyCount();
+
+    // Atualiza progresso do crafting enquanto os dois botões estiverem segurados
+    if (crafting.active && crafting.recipe) {
+      if (!buttonsDown.left || !buttonsDown.right || !sceneProps.getHeldFragment('left') || !sceneProps.getHeldFragment('right')) {
+        cancelCrafting();
+      } else {
+        crafting.progress += dt / crafting.recipe.duration;
+        updateCraftLoaderVisual();
+        if (crafting.progress >= 1.0) {
+          const rec = crafting.recipe;
+          sceneProps.consumeFragment(rec.fL);
+          sceneProps.consumeFragment(rec.fR);
+          if (rec.id === 'fixed_torch') {
+            sceneProps.placeFixedTorch(torch.cursorPos.x, torch.cursorPos.z, false);
+          } else if (rec.id === 'chest_upgrade') {
+            sceneProps.upgradeChest();
+          }
+          crafting.active = false;
+          crafting.recipe = null;
+          crafting.progress = 0;
+          updateCraftLoaderVisual();
+          syncCanvasCursor();
+        }
+      }
+    }
+
     brazier.update(dt, elapsedTime, params.brazierRadiusScale);
     // Se o braseiro apagar (virar brasa) enquanto a janela do baú estiver aberta, fecha o baú!
     if (sceneProps.isChestOpen() && brazier.isEmber()) {
       sceneProps.setChestOpen(false);
     }
-    sceneProps.update(dt, elapsedTime, params, torch.cursorPos, busyCount, brazier);
+    sceneProps.update(dt, elapsedTime, params, torch.cursorPos, busyCount, brazier, crafting.active ? crafting.progress : 0);
     torch.update(dt, elapsedTime, params, brazier, busyCount);
     baitSystem.update(dt, elapsedTime, params, torch.cursorPos, busyCount);
     swarm.update(dt, elapsedTime, params, brazier, torch, baitSystem, sceneProps);
     syncCanvasCursor();
 
-    // Modula a luz ambiente fria conforme a presença real de fogo na cena:
-    // quando tudo está apagado (só brasas), o ambiente cai a zero para os ratos SUMIREM 100% no escuro (só olhos)!
+    // Modula a luz ambiente fria conforme a presença real de fogo na cena (braseiro + tochas portáteis + tochas fixas)
     let maxTorchInt = 0;
     for (let ti = 0; ti < torch.torches.length; ti++) {
       if (torch.torches[ti].intensity > maxTorchInt) maxTorchInt = torch.torches[ti].intensity;
+    }
+    for (let fi = 0; fi < sceneProps.fixedTorches.length; fi++) {
+      const ft = sceneProps.fixedTorches[fi];
+      if (ft.active && ft.intensity > maxTorchInt) maxTorchInt = ft.intensity;
     }
     const sceneLightFactor = Math.min(1.0, Math.max(brazier.isEmber() ? 0.0 : brazier.fireLevel, maxTorchInt));
     const targetHemi = sceneLightFactor * 0.18;

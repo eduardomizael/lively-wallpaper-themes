@@ -400,15 +400,51 @@
     lidClasp.position.set(0, 0.05, bodyD + 0.015);
     chestLid.add(lidClasp);
 
-    // 6 slots internos do baú — inicia preenchido com 6 fragmentos aleatórios (madeira/carvão)!
-    const chestSlots = [];
-    for (let i = 0; i < 6; i++) {
-      chestSlots.push({
-        type: Math.random() < 0.5 ? 'wood' : 'coal',
-        potency: 0.60 + Math.random() * 0.85,
-      });
+    // Reforços visuais extras do Baú para os níveis de upgrade (Tier 1 = 9 slots, Tier 2 = 12 slots)
+    const chestUpgradeTier1 = new THREE.Group();
+    chestUpgradeTier1.visible = false;
+    chestGroup.add(chestUpgradeTier1);
+    const midFrontBand = new THREE.Mesh(new THREE.BoxGeometry(0.085, bodyH + 0.02, 0.03), rustedIronMat);
+    midFrontBand.position.set(0, bodyH * 0.5, bodyD * 0.5 + 0.012);
+    chestUpgradeTier1.add(midFrontBand);
+    const topRimFront = new THREE.Mesh(new THREE.BoxGeometry(bodyW + 0.06, 0.055, 0.045), rustedIronMat);
+    topRimFront.position.set(0, bodyH - 0.02, bodyD * 0.5 + 0.01);
+    chestUpgradeTier1.add(topRimFront);
+    const botRimFront = new THREE.Mesh(new THREE.BoxGeometry(bodyW + 0.06, 0.055, 0.045), rustedIronMat);
+    botRimFront.position.set(0, 0.035, bodyD * 0.5 + 0.01);
+    chestUpgradeTier1.add(botRimFront);
+
+    const chestUpgradeTier2 = new THREE.Group();
+    chestUpgradeTier2.visible = false;
+    chestGroup.add(chestUpgradeTier2);
+    for (let sx = -1; sx <= 1; sx += 2) {
+      const sideStrap = new THREE.Mesh(new THREE.BoxGeometry(0.035, bodyH + 0.02, 0.14), rustedIronMat);
+      sideStrap.position.set(sx * (bodyW * 0.5 + 0.012), bodyH * 0.5, 0);
+      chestUpgradeTier2.add(sideStrap);
+      const sidePlank = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.12, bodyD + 0.04), chestWoodMat);
+      sidePlank.position.set(sx * (bodyW * 0.5 + 0.015), 0.12, 0);
+      chestUpgradeTier2.add(sidePlank);
     }
 
+    // 6 slots iniciais do baú — mistura aleatória de madeira, carvão, trapo e ferro!
+    const chestSlots = [
+      { type: 'wood',  potency: 0.70 + Math.random() * 0.65 },
+      { type: 'coal',  potency: 0.70 + Math.random() * 0.65 },
+      { type: 'cloth', potency: 0.85 + Math.random() * 0.40 },
+      { type: 'iron',  potency: 0.85 + Math.random() * 0.40 },
+      { type: Math.random() < 0.5 ? 'wood' : 'coal', potency: 0.65 + Math.random() * 0.75 },
+      { type: Math.random() < 0.5 ? 'wood' : 'coal', potency: 0.65 + Math.random() * 0.75 },
+    ];
+    // Embaralha os 6 slots iniciais para aparência natural
+    for (let i = chestSlots.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const tmp = chestSlots[i];
+      chestSlots[i] = chestSlots[j];
+      chestSlots[j] = tmp;
+    }
+
+    let chestLevel = 0; // 0 -> 6 slots, 1 -> 9 slots, 2 -> 12 slots
+    let chestUpgradePop = 0.0;
     const startOpenChest = typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('openChest');
     let chestUiOpen = startOpenChest;
     let chestLidAngle = startOpenChest ? -1.35 : 0.0;
@@ -449,6 +485,140 @@
       0.042, 0.038, 0.042
     );
 
+    // Novos materiais raros: Trapo/Pano rasgado ('cloth') e Ferro enferrujado ('iron'), 100% foscos!
+    const clothFragMat = new THREE.MeshStandardMaterial({
+      color: 0xb0a089,
+      map: torchApi.clothTex.map,
+      bumpMap: torchApi.clothTex.bumpMap,
+      bumpScale: 0.06,
+      roughness: 0.97,
+      metalness: 0.0,
+    });
+    const clothFragGeom = torchApi.roughenGeometry(
+      new THREE.BoxGeometry(0.42, 0.075, 0.30, 4, 2, 3),
+      0.032, 0.024, 0.030
+    );
+
+    const ironFragMat = new THREE.MeshStandardMaterial({
+      color: 0x453b35,
+      bumpMap: barkTex.bumpMap,
+      bumpScale: 0.05,
+      roughness: 0.86,
+      metalness: 0.34,
+    });
+    const ironFragGeom = torchApi.roughenGeometry(
+      new THREE.BoxGeometry(0.48, 0.055, 0.21, 4, 1, 2),
+      0.022, 0.015, 0.020
+    );
+
+    function rollFragmentType() {
+      const r = Math.random();
+      if (r < 0.38) return 'wood';
+      if (r < 0.72) return 'coal';
+      if (r < 0.87) return 'cloth';
+      return 'iron';
+    }
+
+    // =========================================================================
+    // 3B. TOCHAS FIXAS FINCADAS NO CHÃO (fabricadas com Madeira + Trapo!)
+    // =========================================================================
+    const MAX_FIXED_TORCHES = 6;
+    const fixedTorches = [];
+    const fixedStakeGeom = torchApi.roughenGeometry(
+      new THREE.CylinderGeometry(0.068, 0.088, 1.85, 8, 10),
+      0.016, 0.008, 0.016
+    );
+    const fixedWrapGeom = torchApi.roughenGeometry(
+      new THREE.DodecahedronGeometry(0.185, 2),
+      0.036, 0.028, 0.036
+    );
+    const fixedFlameGeom = new THREE.PlaneGeometry(0.56, 0.94, 4, 8);
+    fixedFlameGeom.translate(0, 0.30, 0);
+
+    for (let i = 0; i < MAX_FIXED_TORCHES; i++) {
+      const ftGroup = new THREE.Group();
+      ftGroup.visible = false;
+      scene.add(ftGroup);
+
+      const stake = new THREE.Mesh(fixedStakeGeom, rackWoodMat);
+      stake.position.y = 0.90;
+      stake.castShadow = true;
+      stake.receiveShadow = true;
+      ftGroup.add(stake);
+
+      // Base rústica de apoio no chão
+      for (let b = 0; b < 3; b++) {
+        const ang = (b / 3) * Math.PI * 2 + i * 0.7;
+        const propStone = new THREE.Mesh(coalFragGeom, rustedIronMat);
+        propStone.scale.set(0.62, 0.42, 0.62);
+        propStone.position.set(Math.cos(ang) * 0.14, 0.05, Math.sin(ang) * 0.14);
+        ftGroup.add(propStone);
+      }
+
+      const ftClothMat = new THREE.MeshStandardMaterial({
+        color: 0xb2a18a,
+        map: torchApi.clothTex.map,
+        bumpMap: torchApi.clothTex.bumpMap,
+        bumpScale: 0.065,
+        roughness: 0.97,
+        metalness: 0.0,
+        emissive: new THREE.Color(0x321305),
+        emissiveIntensity: 0.0,
+      });
+      const wrap = new THREE.Mesh(fixedWrapGeom, ftClothMat);
+      wrap.scale.set(1.0, 1.38, 1.0);
+      wrap.position.y = 1.84;
+      wrap.castShadow = true;
+      ftGroup.add(wrap);
+
+      const ftFlameGroup = new THREE.Group();
+      ftFlameGroup.position.set(0, 1.92, 0);
+      ftFlameGroup.visible = false;
+      ftGroup.add(ftFlameGroup);
+
+      const ftFlameMats = [];
+      const ftFlameMeshes = [];
+      for (let f = 0; f < 3; f++) {
+        const fm = global.PlagueEnv.createFlameMaterial(31.2 + i * 5.7 + f * 2.1);
+        ftFlameMats.push(fm);
+        const mesh = new THREE.Mesh(fixedFlameGeom, fm);
+        mesh.rotation.y = (f / 3) * Math.PI + 0.25;
+        ftFlameGroup.add(mesh);
+        ftFlameMeshes.push(mesh);
+      }
+
+      const ftLight = new THREE.PointLight(0xffc982, 0, 18, 1.52);
+      ftLight.position.set(0, 2.05, 0);
+      scene.add(ftLight);
+
+      fixedTorches.push({
+        id: i,
+        active: false,
+        group: ftGroup,
+        clothMat: ftClothMat,
+        flameGroup: ftFlameGroup,
+        flameMats: ftFlameMats,
+        flameMeshes: ftFlameMeshes,
+        light: ftLight,
+        pos: new THREE.Vector3(0, 0, 0),
+        burnState: 'out', // 'burning' | 'dying' | 'out'
+        burnTimer: 0,
+        dyingTimer: 0,
+        dyingDuration: 8.0,
+        intensity: 0.0,
+      });
+    }
+    let fixedTorchCursor = 0;
+
+    function igniteFixedTorch(ft) {
+      if (!ft || !ft.active) return;
+      ft.burnState = 'burning';
+      ft.burnTimer = 42.0 + Math.random() * 32.0; // dura mais que a tocha portátil!
+      ft.dyingDuration = 6.5 + Math.random() * 5.5;
+      ft.dyingTimer = ft.dyingDuration;
+      torchApi.emitFlintSparks(ft.pos.x, 1.95, ft.pos.z, true);
+    }
+
     const MAX_FRAGMENTS = 16;
     const fragments = [];
     for (let i = 0; i < MAX_FRAGMENTS; i++) {
@@ -486,8 +656,19 @@
     function applyFragmentVisual(f, type, potency) {
       f.type = type;
       f.potency = potency;
-      f.mesh.geometry = type === 'wood' ? woodFragGeom : coalFragGeom;
-      f.mesh.material = type === 'wood' ? woodFragMat : coalFragMat;
+      if (type === 'wood') {
+        f.mesh.geometry = woodFragGeom;
+        f.mesh.material = woodFragMat;
+      } else if (type === 'coal') {
+        f.mesh.geometry = coalFragGeom;
+        f.mesh.material = coalFragMat;
+      } else if (type === 'cloth') {
+        f.mesh.geometry = clothFragGeom;
+        f.mesh.material = clothFragMat;
+      } else {
+        f.mesh.geometry = ironFragGeom;
+        f.mesh.material = ironFragMat;
+      }
       const sc = 0.80 + (potency - 0.60) * 0.56;
       f.mesh.scale.set(sc, sc * (type === 'coal' ? 0.82 : 1.0), sc);
     }
@@ -590,7 +771,7 @@
         if (tooClose) continue;
 
         const potency = 0.60 + Math.random() * 0.85;
-        applyFragmentVisual(slot, Math.random() < 0.5 ? 'wood' : 'coal', potency);
+        applyFragmentVisual(slot, rollFragmentType(), potency);
         slot.location = 'entering';
         slot.pos.set(startX, slot.type === 'coal' ? 0.11 : 0.07, startZ);
         slot.enterTargetX = targetX;
@@ -635,6 +816,57 @@
       chestGroup,
       chestSlots,
       fragments,
+      fixedTorches,
+
+      getChestLevel() {
+        return chestLevel;
+      },
+
+      canUpgradeChest() {
+        return chestLevel < 2;
+      },
+
+      // Upgrade visual e estrutural do Baú (Madeira + Ferro): 6 -> 9 -> 12 slots!
+      upgradeChest() {
+        if (chestLevel >= 2) return false;
+        chestLevel++;
+        chestSlots.push(null, null, null);
+        chestUpgradeTier1.visible = chestLevel >= 1;
+        chestUpgradeTier2.visible = chestLevel >= 2;
+        chestUpgradePop = 1.0;
+        torchApi.emitFlintSparks(chestPos.x, 0.85, chestPos.z, true);
+        if (onChestChangeCb) onChestChangeCb(chestSlots, chestUiOpen);
+        return true;
+      },
+
+      // Finca uma Tocha Fixa no chão no ponto indicado (fabricada com Madeira + Trapo!)
+      placeFixedTorch(x, z, startLit) {
+        const ft = fixedTorches[fixedTorchCursor];
+        fixedTorchCursor = (fixedTorchCursor + 1) % MAX_FIXED_TORCHES;
+        ft.active = true;
+        ft.pos.set(x, 0, z);
+        ft.group.position.set(x, 0, z);
+        ft.group.rotation.y = Math.random() * Math.PI * 2;
+        ft.group.visible = true;
+        ft.light.position.set(x, 2.05, z);
+        if (startLit) {
+          igniteFixedTorch(ft);
+        } else {
+          ft.burnState = 'out';
+          ft.burnTimer = 0;
+          ft.dyingTimer = 0;
+          ft.intensity = 0;
+          torchApi.emitFlintSparks(x, 1.15, z, false);
+        }
+        return ft;
+      },
+
+      // Consome dois fragmentos das mãos ao completar um crafting LMB + RMB
+      consumeFragment(f) {
+        if (!f) return;
+        f.location = 'inactive';
+        f.mesh.visible = false;
+      },
 
       setFrustumQuad(tl, tr, br, bl) {
         if (!tl || !tr || !br || !bl) return;
@@ -738,8 +970,9 @@
       },
 
       // Animação dedicada do fragmento caindo no braseiro ao clicar em cima dele!
+      // Ferro não queima (retorna false para o jogador não desperdiçar ferro no fogo).
       dropFragmentIntoBrazier(f) {
-        if (!f) return false;
+        if (!f || f.type === 'iron') return false;
         f.location = 'to_brazier';
         f.startPos.copy(f.pos);
         f.animT = 0;
@@ -834,7 +1067,7 @@
         }
       },
 
-      update(dt, time, params, cursorPos, handsBusyCount, brazier) {
+      update(dt, time, params, cursorPos, handsBusyCount, brazier, craftingProgress) {
         // 1. Pêndulo da carne pendurada no poste alto
         const springAcc = -10.0 * meatSwingAng - 2.3 * meatSwingVel;
         meatSwingVel += springAcc * dt;
@@ -899,7 +1132,16 @@
           trySpawnEnteringFragment(brazier ? brazier.effectiveRadius : 4.5);
         }
 
-        // 2B. Animação da tampa do baú e sequência de depósito de fragmento
+        // 2B. Animação da tampa do baú, escala de upgrade e sequência de depósito de fragmento
+        const baseChestScale = 1.0 + chestLevel * 0.11;
+        if (chestUpgradePop > 0) {
+          chestUpgradePop = Math.max(0, chestUpgradePop - dt * 2.8);
+          const bounce = 1.0 + Math.sin(chestUpgradePop * Math.PI * 2.5) * 0.14 * chestUpgradePop;
+          chestGroup.scale.set(baseChestScale * bounce, baseChestScale * (2.0 - bounce), baseChestScale * bounce);
+        } else {
+          chestGroup.scale.set(baseChestScale, baseChestScale, baseChestScale);
+        }
+
         if (chestShake > 0) {
           chestShake = Math.max(0, chestShake - dt * 4.2);
           chestGroup.rotation.y = 0.28 + Math.sin(chestShake * Math.PI * 4.0) * 0.08 * chestShake;
@@ -952,9 +1194,65 @@
         chestLidAngle += (targetLidAngle - chestLidAngle) * Math.min(1.0, dt * 11.0);
         chestLidPivot.rotation.x = chestLidAngle;
 
+        // 2C. Atualização das Tochas Fixas fincadas no chão (acendem ao encostar tocha portátil acesa!)
+        const rScale = (params && params.torchRadiusScale) ? params.torchRadiusScale : 1.0;
+        const heldTorches = torchApi.torches || [];
+        for (let i = 0; i < fixedTorches.length; i++) {
+          const ft = fixedTorches[i];
+          if (!ft.active) continue;
+
+          // Passar uma tocha portátil acesa perto da tocha fixa acende/reabastece ela!
+          for (let ti = 0; ti < heldTorches.length; ti++) {
+            const ht = heldTorches[ti];
+            if ((ht.location === 'left' || ht.location === 'right') && ht.burnState !== 'out') {
+              const d = Math.hypot(ht.pos.x - ft.pos.x, ht.pos.z - ft.pos.z);
+              if (d < 1.85 && (ft.burnState !== 'burning' || ft.burnTimer < 25.0)) {
+                igniteFixedTorch(ft);
+              }
+            }
+          }
+
+          if (ft.burnState === 'burning') {
+            ft.burnTimer -= dt;
+            if (ft.burnTimer <= 0) {
+              ft.burnState = 'dying';
+              ft.burnTimer = 0;
+            }
+          } else if (ft.burnState === 'dying') {
+            ft.dyingTimer -= dt;
+            if (ft.dyingTimer <= 0) {
+              ft.burnState = 'out';
+              ft.dyingTimer = 0;
+            }
+          }
+
+          let strength = 0;
+          if (ft.burnState === 'burning') {
+            strength = 1.0 + Math.sin(time * 9.2 + ft.id * 2.7) * 0.07 + Math.sin(time * 17.5 + ft.id) * 0.04;
+          } else if (ft.burnState === 'dying') {
+            const ratio = Math.max(0.05, ft.dyingTimer / Math.max(0.1, ft.dyingDuration));
+            const sputter = 0.35 + 0.65 * Math.pow(0.5 + 0.5 * Math.sin(time * 21.0 + ft.id * 3.1), 1.4);
+            strength = Math.max(0.08, (0.28 + 0.42 * ratio) * sputter);
+          }
+
+          ft.intensity = strength;
+          ft.clothMat.emissiveIntensity = strength > 0.02 ? (0.05 + strength * 0.16) : 0.0;
+          ft.flameGroup.visible = strength > 0.02;
+          const fScale = 0.25 + strength * 0.85;
+          for (let f = 0; f < ft.flameMats.length; f++) {
+            ft.flameMats[f].uniforms.uTime.value = time;
+            ft.flameMats[f].uniforms.uIntensity.value = Math.min(1.0, strength);
+            ft.flameMeshes[f].scale.set(fScale, fScale, fScale);
+          }
+          ft.light.intensity = strength * 25.0 * (0.82 + 0.18 * rScale);
+          ft.light.distance = (17.5 * rScale) * (0.45 + 0.55 * Math.min(1.0, strength));
+        }
+
         // 3. Atualização física dos fragmentos (na mão SEMPRE acima do braseiro, arremessados ou no chão)
         const twoItems = (handsBusyCount || 0) >= 2;
-        const sideOffset = twoItems ? 0.56 : 0.28;
+        const craftP = Math.max(0, Math.min(1, craftingProgress || 0));
+        // Durante o crafting (LMB + RMB), os dois materiais se aproximam fisicamente um do outro!
+        const sideOffset = twoItems ? (0.56 * (1.0 - craftP * 0.82)) : 0.28;
         const followLerp = 1.0 - Math.exp(-15.0 * dt);
 
         for (let i = 0; i < fragments.length; i++) {
@@ -998,8 +1296,10 @@
             f.mesh.rotation.x += dt * 7.5;
             f.mesh.rotation.z += dt * 5.0;
             if (k >= 1.0) {
-              if (brazier) {
-                brazier.feedFuel(f.type, f.potency);
+              if (brazier && f.type !== 'iron') {
+                const fuelType = f.type === 'cloth' ? 'wood' : f.type;
+                const fuelPot = f.type === 'cloth' ? f.potency * 0.55 : f.potency;
+                brazier.feedFuel(fuelType, fuelPot);
                 torchApi.emitFlintSparks(bx, 1.18, bz, brazier.state === 'lit');
               }
               f.location = 'inactive';
@@ -1030,11 +1330,13 @@
             f.mesh.rotation.x += f.rxVel * dt;
             f.mesh.rotation.z += f.rzVel * dt;
 
-            // Se cair direto dentro do braseiro -> alimenta imediatamente o fogo!
-            if (brazier) {
+            // Se cair direto dentro do braseiro -> alimenta imediatamente o fogo (exceto ferro, que quica fora!)
+            if (brazier && f.type !== 'iron') {
               const dB = Math.hypot(f.pos.x - bx, f.pos.z - bz);
               if (dB < 1.38 && f.pos.y <= 1.25) {
-                brazier.feedFuel(f.type, f.potency);
+                const fuelType = f.type === 'cloth' ? 'wood' : f.type;
+                const fuelPot = f.type === 'cloth' ? f.potency * 0.55 : f.potency;
+                brazier.feedFuel(fuelType, fuelPot);
                 torchApi.emitFlintSparks(bx, 1.15, bz, true);
                 f.location = 'inactive';
                 f.mesh.visible = false;

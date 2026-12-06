@@ -167,3 +167,44 @@ body::after {
   pointer-events: none;
   filter: drop-shadow(0 5px 6px rgba(0, 0, 0, 0.85));
 }
+
+.chest-modal.tier-2 {
+  width: 392px;
+}
+
+.chest-modal.tier-2 .chest-slots {
+  grid-template-columns: repeat(4, 1fr);
+}
+
+/* Loader circular rústico fosco de crafting (LMB + RMB simultâneos — ZERO texto) */
+.craft-loader {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 58px;
+  height: 58px;
+  transform: translate(-50%, -50%);
+  z-index: 25;
+  pointer-events: none;
+}
+
+.craft-loader.hidden {
+  display: none;
+}
+
+.craft-ring-bg {
+  fill: rgba(12, 9, 7, 0.72);
+  stroke: #3c2b1e;
+  stroke-width: 5;
+}
+
+.craft-ring-fill {
+  fill: none;
+  stroke: #d4883b;
+  stroke-width: 5;
+  stroke-linecap: round;
+  stroke-dasharray: 144.51;
+  stroke-dashoffset: 144.51;
+  transform: rotate(-90deg);
+  transform-origin: 29px 29px;
+}
