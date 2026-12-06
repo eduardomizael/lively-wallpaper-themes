@@ -76,12 +76,12 @@ body::after {
 /* Janela rústica fosca de 6 nichos do Baú — ZERO texto, leitura 100% visual */
 .chest-modal {
   position: fixed;
-  left: 68%;
-  top: 44%;
+  left: 63%;
+  top: 43%;
   transform: translate(-50%, -50%);
   z-index: 20;
-  width: 306px;
-  padding: 20px 18px 18px;
+  width: 286px;
+  padding: 16px 15px 15px;
   background:
     repeating-linear-gradient(
       90deg,
@@ -149,7 +149,7 @@ body::after {
 }
 
 .chest-slot {
-  height: 82px;
+  height: 74px;
   background: radial-gradient(circle at 50% 45%, #0e0a08 0%, #070504 100%);
   border: 2px solid #2b2017;
   box-shadow: inset 0 4px 12px rgba(0, 0, 0, 0.92), inset 0 0 0 1px rgba(90, 65, 44, 0.14);

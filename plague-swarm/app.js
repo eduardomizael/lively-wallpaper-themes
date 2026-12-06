@@ -167,11 +167,21 @@
     );
   }
 
+  let pointerOverChestModal = false;
+  function anchorHandsAtChest() {
+    const cx = sceneProps.chestPos.x;
+    const cz = sceneProps.chestPos.z;
+    torch.setCursorTarget(cx, cz, cx, cz, camRightVec.x, camRightVec.z);
+  }
+
   function renderChestModal(slots, isOpen) {
     if (!chestModalEl || !chestSlotsEl) return;
     chestModalEl.classList.toggle('hidden', !isOpen);
     chestModalEl.classList.toggle('tier-2', slots.length > 9);
-    if (!isOpen) return;
+    if (!isOpen) {
+      pointerOverChestModal = false;
+      return;
+    }
 
     chestSlotsEl.innerHTML = '';
     for (let i = 0; i < slots.length; i++) {
@@ -188,7 +198,9 @@
         if (ev.button !== 0 && ev.button !== 2) return;
         const hand = ev.button === 0 ? 'left' : 'right';
         if (!item || hasItemInHand(hand)) return;
-        sceneProps.takeFragmentFromChestSlot(i, hand, torch.cursorPos.x, torch.cursorPos.z);
+        // Mantém a mão fisicamente ancorada no baú (dentro da clareira segura) enquanto mexe no modal!
+        anchorHandsAtChest();
+        sceneProps.takeFragmentFromChestSlot(i, hand, sceneProps.chestPos.x, sceneProps.chestPos.z);
         syncCanvasCursor();
       });
       slotBtn.addEventListener('contextmenu', (ev) => ev.preventDefault());
@@ -203,10 +215,22 @@
   if (chestCloseEl) {
     chestCloseEl.addEventListener('mousedown', (ev) => {
       ev.stopPropagation();
+      pointerOverChestModal = false;
       sceneProps.setChestOpen(false);
     });
   }
   if (chestModalEl) {
+    chestModalEl.addEventListener('mouseenter', () => {
+      if (sceneProps.isChestOpen()) {
+        pointerOverChestModal = true;
+        anchorHandsAtChest();
+        syncCanvasCursor();
+      }
+    });
+    chestModalEl.addEventListener('mouseleave', () => {
+      pointerOverChestModal = false;
+      syncCanvasCursor();
+    });
     chestModalEl.addEventListener('mousedown', (ev) => ev.stopPropagation());
     chestModalEl.addEventListener('contextmenu', (ev) => ev.preventDefault());
   }
@@ -234,8 +258,9 @@
   let hoveringProp = false;
   function syncCanvasCursor() {
     const busyCount = getHandsBusyCount();
-    const holdingAny = params.interactiveMouse && busyCount > 0;
-    const canPickUp = params.interactiveMouse && busyCount < 2 && hoveringProp;
+    const overModal = pointerOverChestModal && sceneProps.isChestOpen();
+    const holdingAny = params.interactiveMouse && busyCount > 0 && !overModal;
+    const canPickUp = params.interactiveMouse && busyCount < 2 && hoveringProp && !overModal;
     canvas.classList.toggle('custom-cursor', holdingAny);
     canvas.classList.toggle('hover-interact', !holdingAny && canPickUp);
     if (pointerDotEl) {
@@ -382,6 +407,12 @@
       pointerDotEl.style.top = `${e.clientY}px`;
     }
     if (!params.interactiveMouse) return;
+    // Enquanto o cursor estiver dentro da janela do baú, mantém as mãos fisicamente no baú (dentro da clareira!)
+    if (pointerOverChestModal && sceneProps.isChestOpen()) {
+      anchorHandsAtChest();
+      syncCanvasCursor();
+      return;
+    }
     const hit = projectToGround(e.clientX, e.clientY);
     if (!hit) return;
 
