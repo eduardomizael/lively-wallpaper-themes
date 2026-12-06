@@ -511,6 +511,13 @@
       0.022, 0.015, 0.020
     );
 
+    // Cabo longo de madeira rústica ('pole', fabricado com Madeira + Madeira)
+    const poleFragGeom = torchApi.roughenGeometry(
+      new THREE.CylinderGeometry(0.050, 0.058, 1.28, 8, 10),
+      0.014, 0.010, 0.014
+    );
+    poleFragGeom.rotateZ(Math.PI / 2);
+
     function rollFragmentType() {
       const r = Math.random();
       if (r < 0.38) return 'wood';
@@ -520,20 +527,21 @@
     }
 
     // =========================================================================
-    // 3B. TOCHAS FIXAS FINCADAS NO CHÃO (fabricadas com Madeira + Trapo!)
+    // 3B. TOCHAS FIXAS ALTAS FINCADAS NO CHÃO (fabricadas com Cabo + Tocha Comum!)
+    // Mais alta, luz mais fraca porém ilumina mais longe; pode ser carregada SOMENTE apagada!
     // =========================================================================
     const MAX_FIXED_TORCHES = 6;
     const fixedTorches = [];
     const fixedStakeGeom = torchApi.roughenGeometry(
-      new THREE.CylinderGeometry(0.068, 0.088, 1.85, 8, 10),
+      new THREE.CylinderGeometry(0.064, 0.092, 2.62, 8, 12),
       0.016, 0.008, 0.016
     );
     const fixedWrapGeom = torchApi.roughenGeometry(
       new THREE.DodecahedronGeometry(0.185, 2),
       0.036, 0.028, 0.036
     );
-    const fixedFlameGeom = new THREE.PlaneGeometry(0.56, 0.94, 4, 8);
-    fixedFlameGeom.translate(0, 0.30, 0);
+    const fixedFlameGeom = new THREE.PlaneGeometry(0.54, 0.90, 4, 8);
+    fixedFlameGeom.translate(0, 0.28, 0);
 
     for (let i = 0; i < MAX_FIXED_TORCHES; i++) {
       const ftGroup = new THREE.Group();
@@ -541,19 +549,21 @@
       scene.add(ftGroup);
 
       const stake = new THREE.Mesh(fixedStakeGeom, rackWoodMat);
-      stake.position.y = 0.90;
+      stake.position.y = 1.30;
       stake.castShadow = true;
       stake.receiveShadow = true;
       ftGroup.add(stake);
 
-      // Base rústica de apoio no chão
+      // Base rústica de apoio no chão (visível quando fincada no chão)
+      const baseRing = new THREE.Group();
       for (let b = 0; b < 3; b++) {
         const ang = (b / 3) * Math.PI * 2 + i * 0.7;
         const propStone = new THREE.Mesh(coalFragGeom, rustedIronMat);
         propStone.scale.set(0.62, 0.42, 0.62);
         propStone.position.set(Math.cos(ang) * 0.14, 0.05, Math.sin(ang) * 0.14);
-        ftGroup.add(propStone);
+        baseRing.add(propStone);
       }
+      ftGroup.add(baseRing);
 
       const ftClothMat = new THREE.MeshStandardMaterial({
         color: 0xb2a18a,
@@ -567,12 +577,12 @@
       });
       const wrap = new THREE.Mesh(fixedWrapGeom, ftClothMat);
       wrap.scale.set(1.0, 1.38, 1.0);
-      wrap.position.y = 1.84;
+      wrap.position.y = 2.62;
       wrap.castShadow = true;
       ftGroup.add(wrap);
 
       const ftFlameGroup = new THREE.Group();
-      ftFlameGroup.position.set(0, 1.92, 0);
+      ftFlameGroup.position.set(0, 2.70, 0);
       ftFlameGroup.visible = false;
       ftGroup.add(ftFlameGroup);
 
@@ -587,20 +597,24 @@
         ftFlameMeshes.push(mesh);
       }
 
-      const ftLight = new THREE.PointLight(0xffc982, 0, 18, 1.52);
-      ftLight.position.set(0, 2.05, 0);
+      // Luz mais fraca que a tocha comum, porém ilumina bem mais longe (decay menor + distance maior)!
+      const ftLight = new THREE.PointLight(0xffc982, 0, 28, 1.24);
+      ftLight.position.set(0, 2.88, 0);
       scene.add(ftLight);
 
       fixedTorches.push({
         id: i,
         active: false,
+        location: 'inactive', // 'inactive' | 'ground' | 'left' | 'right'
         group: ftGroup,
+        baseRing,
         clothMat: ftClothMat,
         flameGroup: ftFlameGroup,
         flameMats: ftFlameMats,
         flameMeshes: ftFlameMeshes,
         light: ftLight,
         pos: new THREE.Vector3(0, 0, 0),
+        groundRotY: 0,
         burnState: 'out', // 'burning' | 'dying' | 'out'
         burnTimer: 0,
         dyingTimer: 0,
@@ -611,12 +625,12 @@
     let fixedTorchCursor = 0;
 
     function igniteFixedTorch(ft) {
-      if (!ft || !ft.active) return;
+      if (!ft || !ft.active || ft.location !== 'ground') return;
       ft.burnState = 'burning';
       ft.burnTimer = 42.0 + Math.random() * 32.0; // dura mais que a tocha portátil!
       ft.dyingDuration = 6.5 + Math.random() * 5.5;
       ft.dyingTimer = ft.dyingDuration;
-      torchApi.emitFlintSparks(ft.pos.x, 1.95, ft.pos.z, true);
+      torchApi.emitFlintSparks(ft.pos.x, 2.72, ft.pos.z, true);
     }
 
     const MAX_FRAGMENTS = 16;
@@ -665,11 +679,14 @@
       } else if (type === 'cloth') {
         f.mesh.geometry = clothFragGeom;
         f.mesh.material = clothFragMat;
+      } else if (type === 'pole') {
+        f.mesh.geometry = poleFragGeom;
+        f.mesh.material = woodFragMat;
       } else {
         f.mesh.geometry = ironFragGeom;
         f.mesh.material = ironFragMat;
       }
-      const sc = 0.80 + (potency - 0.60) * 0.56;
+      const sc = type === 'pole' ? 1.0 : (0.80 + (potency - 0.60) * 0.56);
       f.mesh.scale.set(sc, sc * (type === 'coal' ? 0.82 : 1.0), sc);
     }
 
@@ -822,13 +839,14 @@
         return chestLevel;
       },
 
+      // Madeira + Ferro melhora o baú para a 2ª versão (6 -> 9 slots); próximas versões usarão novos elementos!
       canUpgradeChest() {
-        return chestLevel < 2;
+        return chestLevel < 1;
       },
 
-      // Upgrade visual e estrutural do Baú (Madeira + Ferro): 6 -> 9 -> 12 slots!
+      // Upgrade visual e estrutural do Baú (Madeira + Ferro em cima do baú): 6 -> 9 slots!
       upgradeChest() {
-        if (chestLevel >= 2) return false;
+        if (chestLevel >= 1) return false;
         chestLevel++;
         chestSlots.push(null, null, null);
         chestUpgradeTier1.visible = chestLevel >= 1;
@@ -839,16 +857,112 @@
         return true;
       },
 
-      // Finca uma Tocha Fixa no chão no ponto indicado (fabricada com Madeira + Trapo!)
+      // Cria um fragmento fabricado (ex: Cabo = Madeira + Madeira) direto em uma das mãos!
+      spawnCraftedFragmentInHand(type, hand, x, z) {
+        if (hand !== 'left' && hand !== 'right') return null;
+        let slot = findInactiveFragmentSlot();
+        if (!slot) {
+          let farthest = null;
+          let maxD = -1;
+          for (let i = 0; i < fragments.length; i++) {
+            if (fragments[i].location === 'ground') {
+              const d = Math.hypot(fragments[i].pos.x - bx, fragments[i].pos.z - bz);
+              if (d > maxD) { maxD = d; farthest = fragments[i]; }
+            }
+          }
+          slot = farthest || fragments[0];
+        }
+        applyFragmentVisual(slot, type, 1.0);
+        slot.location = hand;
+        slot.pos.set(typeof x === 'number' ? x : 0, 1.52, typeof z === 'number' ? z : 0);
+        slot.vel.set(0, 0, 0);
+        slot.mesh.position.copy(slot.pos);
+        slot.mesh.visible = true;
+        torchApi.emitFlintSparks(slot.pos.x, 1.52, slot.pos.z, false);
+        return slot;
+      },
+
+      // Cria uma Tocha Fixa (Cabo + Tocha Comum) apagada já em uma das mãos para transportar!
+      createFixedTorchInHand(hand, x, z) {
+        if (hand !== 'left' && hand !== 'right') return null;
+        let ft = null;
+        for (let i = 0; i < fixedTorches.length; i++) {
+          if (!fixedTorches[i].active) { ft = fixedTorches[i]; break; }
+        }
+        if (!ft) {
+          ft = fixedTorches[fixedTorchCursor];
+          fixedTorchCursor = (fixedTorchCursor + 1) % MAX_FIXED_TORCHES;
+        }
+        ft.active = true;
+        ft.location = hand;
+        ft.burnState = 'out';
+        ft.burnTimer = 0;
+        ft.dyingTimer = 0;
+        ft.intensity = 0;
+        ft.light.intensity = 0;
+        ft.pos.set(typeof x === 'number' ? x : 0, 1.48, typeof z === 'number' ? z : 0);
+        ft.group.visible = true;
+        ft.baseRing.visible = false;
+        torchApi.emitFlintSparks(ft.pos.x, 1.50, ft.pos.z, false);
+        return ft;
+      },
+
+      getHeldFixedTorch(hand) {
+        for (let i = 0; i < fixedTorches.length; i++) {
+          if (fixedTorches[i].active && fixedTorches[i].location === hand) return fixedTorches[i];
+        }
+        return null;
+      },
+
+      // Soltar a Tocha Fixa da mão -> finca verticalmente no chão naquele ponto!
+      plantFixedTorchFromHand(ft, x, z) {
+        if (!ft || !ft.active) return false;
+        ft.location = 'ground';
+        ft.pos.set(x, 0, z);
+        ft.groundRotY = Math.random() * Math.PI * 2;
+        ft.group.position.set(x, 0, z);
+        ft.group.rotation.set(0, ft.groundRotY, 0);
+        ft.baseRing.visible = true;
+        ft.light.position.set(x, 2.88, z);
+        torchApi.emitFlintSparks(x, 0.35, z, false);
+        return true;
+      },
+
+      // Só permite pegar e mover a Tocha Fixa se ela estiver APAGADA ('out')!
+      hitTestGroundFixedTorch(worldX, worldZ) {
+        let best = null;
+        let bestDist = 1.05;
+        for (let i = 0; i < fixedTorches.length; i++) {
+          const ft = fixedTorches[i];
+          if (!ft.active || ft.location !== 'ground' || ft.burnState !== 'out') continue;
+          const d = Math.hypot(worldX - ft.pos.x, worldZ - ft.pos.z);
+          if (d < bestDist) { bestDist = d; best = ft; }
+        }
+        return best;
+      },
+
+      pickUpFixedTorch(ft, hand) {
+        if (!ft || !ft.active || ft.location !== 'ground' || ft.burnState !== 'out') return false;
+        if (hand !== 'left' && hand !== 'right') return false;
+        ft.location = hand;
+        ft.baseRing.visible = false;
+        ft.pos.y = 1.48;
+        return true;
+      },
+
+      // Finca uma Tocha Fixa direto no chão (usado em modo ?demoCraft)
       placeFixedTorch(x, z, startLit) {
         const ft = fixedTorches[fixedTorchCursor];
         fixedTorchCursor = (fixedTorchCursor + 1) % MAX_FIXED_TORCHES;
         ft.active = true;
+        ft.location = 'ground';
         ft.pos.set(x, 0, z);
+        ft.groundRotY = Math.random() * Math.PI * 2;
         ft.group.position.set(x, 0, z);
-        ft.group.rotation.y = Math.random() * Math.PI * 2;
+        ft.group.rotation.set(0, ft.groundRotY, 0);
         ft.group.visible = true;
-        ft.light.position.set(x, 2.05, z);
+        ft.baseRing.visible = true;
+        ft.light.position.set(x, 2.88, z);
         if (startLit) {
           igniteFixedTorch(ft);
         } else {
@@ -856,7 +970,6 @@
           ft.burnTimer = 0;
           ft.dyingTimer = 0;
           ft.intensity = 0;
-          torchApi.emitFlintSparks(x, 1.15, z, false);
         }
         return ft;
       },
@@ -1194,14 +1307,37 @@
         chestLidAngle += (targetLidAngle - chestLidAngle) * Math.min(1.0, dt * 11.0);
         chestLidPivot.rotation.x = chestLidAngle;
 
-        // 2C. Atualização das Tochas Fixas fincadas no chão (acendem ao encostar tocha portátil acesa!)
+        // 2C. Atualização das Tochas Fixas (na mão apagada OU fincadas no chão!)
         const rScale = (params && params.torchRadiusScale) ? params.torchRadiusScale : 1.0;
         const heldTorches = torchApi.torches || [];
+        const twoItemsPre = (handsBusyCount || 0) >= 2;
+        const ftSideOff = twoItemsPre ? 0.56 : 0.28;
+        const ftFollow = 1.0 - Math.exp(-15.0 * dt);
+
         for (let i = 0; i < fixedTorches.length; i++) {
           const ft = fixedTorches[i];
           if (!ft.active) continue;
 
-          // Passar uma tocha portátil acesa perto da tocha fixa acende/reabastece ela!
+          if (ft.location === 'left' || ft.location === 'right') {
+            // Transportando a Tocha Fixa apagada na mão (sempre inclinada e acima do braseiro!)
+            if (cursorPos && params && params.interactiveMouse) {
+              const sign = ft.location === 'left' ? -1 : 1;
+              const tx = cursorPos.x + sign * ftSideOff;
+              const tz = cursorPos.z - sign * (twoItemsPre ? 0.14 : 0.06);
+              ft.pos.x += (tx - ft.pos.x) * ftFollow;
+              ft.pos.z += (tz - ft.pos.z) * ftFollow;
+              ft.pos.y += (1.50 - ft.pos.y) * ftFollow;
+              ft.group.position.set(ft.pos.x, ft.pos.y - 0.85, ft.pos.z);
+              ft.group.rotation.set(0.52, sign * 0.25, sign * -0.92);
+            }
+            ft.intensity = 0;
+            ft.light.intensity = 0;
+            ft.flameGroup.visible = false;
+            ft.clothMat.emissiveIntensity = 0;
+            continue;
+          }
+
+          // Fincada no chão: passar uma tocha portátil acesa perto dela acende/reabastece!
           for (let ti = 0; ti < heldTorches.length; ti++) {
             const ht = heldTorches[ti];
             if ((ht.location === 'left' || ht.location === 'right') && ht.burnState !== 'out') {
@@ -1236,16 +1372,18 @@
           }
 
           ft.intensity = strength;
-          ft.clothMat.emissiveIntensity = strength > 0.02 ? (0.05 + strength * 0.16) : 0.0;
+          ft.clothMat.emissiveIntensity = strength > 0.02 ? (0.05 + strength * 0.14) : 0.0;
           ft.flameGroup.visible = strength > 0.02;
-          const fScale = 0.25 + strength * 0.85;
+          const fScale = 0.22 + strength * 0.72;
           for (let f = 0; f < ft.flameMats.length; f++) {
             ft.flameMats[f].uniforms.uTime.value = time;
             ft.flameMats[f].uniforms.uIntensity.value = Math.min(1.0, strength);
             ft.flameMeshes[f].scale.set(fScale, fScale, fScale);
           }
-          ft.light.intensity = strength * 25.0 * (0.82 + 0.18 * rScale);
-          ft.light.distance = (17.5 * rScale) * (0.45 + 0.55 * Math.min(1.0, strength));
+          // Luz mais fraca que a tocha comum, porém ilumina bem mais longe!
+          ft.light.position.set(ft.pos.x, 2.88, ft.pos.z);
+          ft.light.intensity = strength * 16.5 * (0.82 + 0.18 * rScale);
+          ft.light.distance = (27.5 * rScale) * (0.50 + 0.50 * Math.min(1.0, strength));
         }
 
         // 3. Atualização física dos fragmentos (na mão SEMPRE acima do braseiro, arremessados ou no chão)

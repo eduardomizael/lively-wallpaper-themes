@@ -118,6 +118,15 @@
         `</svg>`
       );
     }
+    if (type === 'pole') {
+      return (
+        `<svg class="chest-item-svg" width="60" height="50" viewBox="0 0 64 54">` +
+        `<path d="M7 44 L53 8 L58 13 L12 49 Z" fill="#7c5b3b" stroke="#2d1e12" stroke-width="2" stroke-linejoin="round"/>` +
+        `<path d="M9 43 L53 9 L55 11 L11 45 Z" fill="#9e7850" opacity="0.8"/>` +
+        `<path d="M18 37 L46 15 M26 35 L49 17" stroke="#3c2614" stroke-width="1.4" stroke-linecap="round"/>` +
+        `</svg>`
+      );
+    }
     if (type === 'cloth') {
       return (
         `<svg class="chest-item-svg" width="56" height="48" viewBox="0 0 60 52" style="transform:scale(${scale})">` +
@@ -207,7 +216,8 @@
     return Boolean(
       torch.getHeldTorch(hand) ||
       baitSystem.holding[hand] ||
-      sceneProps.getHeldFragment(hand)
+      sceneProps.getHeldFragment(hand) ||
+      sceneProps.getHeldFixedTorch(hand)
     );
   }
   function getHandsBusyCount() {
@@ -264,18 +274,44 @@
     suppressRelease: { left: false, right: false },
   };
 
-  function detectCraftRecipe() {
+  function detectCraftRecipe(hit) {
     const fL = sceneProps.getHeldFragment('left');
     const fR = sceneProps.getHeldFragment('right');
+    const tL = torch.getHeldTorch('left');
+    const tR = torch.getHeldTorch('right');
+
+    // 1. Cabo + Tocha Comum -> Tocha Fixa (fica na mão pronta para transportar e fincar no chão!)
+    if (fL && fL.type === 'pole' && tR) {
+      return { id: 'fixed_torch', duration: 1.70, poleFrag: fL, torchObj: tR, resultHand: 'left' };
+    }
+    if (fR && fR.type === 'pole' && tL) {
+      return { id: 'fixed_torch', duration: 1.70, poleFrag: fR, torchObj: tL, resultHand: 'right' };
+    }
+
     if (!fL || !fR) return null;
     const a = fL.type;
     const b = fR.type;
+
+    // 2. Madeira + Trapo -> Tocha Comum (apagada, vai direto para uma mão!)
     if ((a === 'wood' && b === 'cloth') || (a === 'cloth' && b === 'wood')) {
-      return { id: 'fixed_torch', duration: 1.55, fL, fR };
+      return { id: 'common_torch', duration: 1.50, fL, fR };
     }
+
+    // 3. Madeira + Madeira -> Cabo (haste longa de madeira, vai direto para uma mão!)
+    if (a === 'wood' && b === 'wood') {
+      return { id: 'pole', duration: 1.40, fL, fR };
+    }
+
+    // 4. Madeira + Ferro EM CIMA DO BAÚ -> Upgrade do baú para a 2ª versão (6 -> 9 slots)!
     if (((a === 'wood' && b === 'iron') || (a === 'iron' && b === 'wood')) && sceneProps.canUpgradeChest()) {
-      return { id: 'chest_upgrade', duration: 1.80, fL, fR };
+      const overChest =
+        sceneProps.hitTestChest(raycaster, hit) ||
+        (hit && Math.hypot(hit.x - sceneProps.chestPos.x, hit.z - sceneProps.chestPos.z) < 2.2);
+      if (overChest) {
+        return { id: 'chest_upgrade', duration: 1.80, fL, fR };
+      }
     }
+
     return null;
   }
 
@@ -326,6 +362,7 @@
 
     hoveringProp =
       Boolean(torch.hitTestGroundTorch(hit.x, hit.z)) ||
+      Boolean(sceneProps.hitTestGroundFixedTorch(hit.x, hit.z)) ||
       Boolean(sceneProps.hitTestGroundFragment(hit.x, hit.z)) ||
       Boolean(baitSystem.hitTestGroundMeat(hit.x, hit.z)) ||
       sceneProps.hitTestHangingMeat(raycaster, hit) ||
@@ -351,7 +388,7 @@
 
     // Se AMBOS os botões (Esq. + Dir.) estão pressionados com dois materiais combináveis nas mãos -> inicia CRAFTING!
     if (buttonsDown.left && buttonsDown.right) {
-      const recipe = detectCraftRecipe();
+      const recipe = detectCraftRecipe(hit);
       if (recipe) {
         dragState.left = null;
         dragState.right = null;
@@ -406,6 +443,14 @@
     const groundTorch = torch.hitTestGroundTorch(hit.x, hit.z);
     if (groundTorch) {
       torch.pickUpTorch(groundTorch, hand);
+      syncCanvasCursor();
+      return;
+    }
+
+    // Tocha Fixa no chão só pode ser pega/movida se estiver APAGADA!
+    const groundFixedTorch = sceneProps.hitTestGroundFixedTorch(hit.x, hit.z);
+    if (groundFixedTorch) {
+      sceneProps.pickUpFixedTorch(groundFixedTorch, hand);
       syncCanvasCursor();
       return;
     }
@@ -555,8 +600,12 @@
     }
 
     const heldTorch = torch.getHeldTorch(hand);
+    const heldFixedTorch = sceneProps.getHeldFixedTorch(hand);
     const heldFrag = sceneProps.getHeldFragment(hand);
-    if (heldTorch) {
+    if (heldFixedTorch) {
+      // Ao soltar uma Tocha Fixa da mão, ela se finca verticalmente no chão naquele ponto!
+      sceneProps.plantFixedTorchFromHand(heldFixedTorch, endX, endZ);
+    } else if (heldTorch) {
       torch.releaseTorch(heldTorch, vx, vy, vz);
     } else if (heldFrag) {
       sceneProps.releaseFragment(heldFrag, vx, vy, vz);
@@ -573,10 +622,14 @@
     if (toolNum === 0) {
       const hl = torch.getHeldTorch('left');
       const hr = torch.getHeldTorch('right');
+      const ftl = sceneProps.getHeldFixedTorch('left');
+      const ftr = sceneProps.getHeldFixedTorch('right');
       const fl = sceneProps.getHeldFragment('left');
       const fr = sceneProps.getHeldFragment('right');
       if (hl) torch.releaseTorch(hl, 0, 0.3, 0);
       if (hr) torch.releaseTorch(hr, 0, 0.3, 0);
+      if (ftl) sceneProps.plantFixedTorchFromHand(ftl, torch.cursorPos.x - 0.5, torch.cursorPos.z);
+      if (ftr) sceneProps.plantFixedTorchFromHand(ftr, torch.cursorPos.x + 0.5, torch.cursorPos.z);
       if (fl) sceneProps.releaseFragment(fl, 0, 0.3, 0);
       if (fr) sceneProps.releaseFragment(fr, 0, 0.3, 0);
       if (baitSystem.holding.left) baitSystem.throwMeatFromHand('left', 0, 0.3, 0);
@@ -753,18 +806,35 @@
 
     // Atualiza progresso do crafting enquanto os dois botões estiverem segurados
     if (crafting.active && crafting.recipe) {
-      if (!buttonsDown.left || !buttonsDown.right || !sceneProps.getHeldFragment('left') || !sceneProps.getHeldFragment('right')) {
+      const rec = crafting.recipe;
+      const stillValid =
+        buttonsDown.left &&
+        buttonsDown.right &&
+        (rec.id === 'fixed_torch'
+          ? Boolean(rec.poleFrag && (rec.poleFrag.location === 'left' || rec.poleFrag.location === 'right') && rec.torchObj && (rec.torchObj.location === 'left' || rec.torchObj.location === 'right'))
+          : Boolean(sceneProps.getHeldFragment('left') && sceneProps.getHeldFragment('right')));
+
+      if (!stillValid) {
         cancelCrafting();
       } else {
-        crafting.progress += dt / crafting.recipe.duration;
+        crafting.progress += dt / rec.duration;
         updateCraftLoaderVisual();
         if (crafting.progress >= 1.0) {
-          const rec = crafting.recipe;
-          sceneProps.consumeFragment(rec.fL);
-          sceneProps.consumeFragment(rec.fR);
-          if (rec.id === 'fixed_torch') {
-            sceneProps.placeFixedTorch(torch.cursorPos.x, torch.cursorPos.z, false);
+          if (rec.id === 'common_torch') {
+            sceneProps.consumeFragment(rec.fL);
+            sceneProps.consumeFragment(rec.fR);
+            torch.createCraftedTorchInHand('left', torch.cursorPos.x, torch.cursorPos.z);
+          } else if (rec.id === 'pole') {
+            sceneProps.consumeFragment(rec.fL);
+            sceneProps.consumeFragment(rec.fR);
+            sceneProps.spawnCraftedFragmentInHand('pole', 'left', torch.cursorPos.x, torch.cursorPos.z);
+          } else if (rec.id === 'fixed_torch') {
+            sceneProps.consumeFragment(rec.poleFrag);
+            torch.consumeTorch(rec.torchObj);
+            sceneProps.createFixedTorchInHand(rec.resultHand, torch.cursorPos.x, torch.cursorPos.z);
           } else if (rec.id === 'chest_upgrade') {
+            sceneProps.consumeFragment(rec.fL);
+            sceneProps.consumeFragment(rec.fR);
             sceneProps.upgradeChest();
           }
           crafting.active = false;

@@ -763,16 +763,17 @@
         }
 
         // Adiciona também todas as Tochas Fixas fincadas no chão que estiverem acesas!
+        // Por ser mais alta e ter luz mais suave/fraca, os ratos chegam mais perto dela (raio menor que a tocha comum!)
         if (propsSys && propsSys.fixedTorches) {
           for (let ftIdx = 0; ftIdx < propsSys.fixedTorches.length; ftIdx++) {
             const ft = propsSys.fixedTorches[ftIdx];
-            if (!ft.active || ft.intensity <= 0.02) continue;
-            const rad = 4.45 * rScale * (0.38 + 0.62 * Math.min(1.0, ft.intensity));
+            if (!ft.active || ft.location !== 'ground' || ft.intensity <= 0.02) continue;
+            const rad = 2.70 * rScale * (0.42 + 0.58 * Math.min(1.0, ft.intensity));
             litTorches.push({
               x: ft.pos.x,
               z: ft.pos.z,
               rad,
-              intensity: ft.intensity,
+              intensity: ft.intensity * 0.72,
             });
           }
         }
@@ -1254,8 +1255,8 @@
         if (propsSys && propsSys.fixedTorches) {
           for (let fi = 0; fi < propsSys.fixedTorches.length; fi++) {
             const ft = propsSys.fixedTorches[fi];
-            if (ft.active && ft.intensity > 0.01) {
-              shaderLights.push({ pos: ft.light.position, power: ft.intensity });
+            if (ft.active && ft.location === 'ground' && ft.intensity > 0.01) {
+              shaderLights.push({ pos: ft.light.position, power: ft.intensity * 0.62 });
             }
           }
         }

@@ -397,8 +397,7 @@
     ];
 
     const torches = [];
-    for (let id = 0; id < 3; id++) {
-      const sp = initialSpawns[id];
+    function addTorchInstance(id, sp) {
       const group = new THREE.Group();
       scene.add(group);
 
@@ -493,7 +492,7 @@
       light.position.set(sp.x, 0.6, sp.z);
       scene.add(light);
 
-      torches.push({
+      const obj = {
         id,
         group,
         torchProp,
@@ -532,7 +531,13 @@
         emberAccum: 0,
         tipWorldPos: new THREE.Vector3(sp.x, 0.25, sp.z),
         tipLocalInGroup: new THREE.Vector3(0, 0.25, 0),
-      });
+      };
+      torches.push(obj);
+      return obj;
+    }
+
+    for (let id = 0; id < 3; id++) {
+      addTorchInstance(id, initialSpawns[id]);
     }
 
     let baseBurnDuration = 22;
@@ -658,10 +663,52 @@
       pickUpTorch(t, hand) {
         if (!t || (hand !== 'left' && hand !== 'right')) return false;
         t.location = hand;
+        t.group.visible = true;
         t.vel.set(0, 0, 0);
         t.windStress = 0;
         t.pos.y = 1.48; // sempre acima da bacia do braseiro!
         return true;
+      },
+
+      // Cria (ou recicla) uma tocha comum fabricada com Madeira + Trapo direto na mão!
+      createCraftedTorchInHand(hand, x, z) {
+        if (hand !== 'left' && hand !== 'right') return null;
+        let t = null;
+        for (let i = 0; i < torches.length; i++) {
+          if (torches[i].location === 'consumed') {
+            t = torches[i];
+            break;
+          }
+        }
+        if (!t && torches.length < 7) {
+          t = addTorchInstance(torches.length, { x: x || 0, z: z || 0, rotY: 0 });
+        }
+        if (!t) return null;
+        t.location = hand;
+        t.burnState = 'out';
+        t.ratContaminated = false;
+        t.burnTimer = 0;
+        t.dyingTimer = 0;
+        t.windStress = 0;
+        t.intensity = 0;
+        t.vel.set(0, 0, 0);
+        t.pos.set(typeof x === 'number' ? x : this.cursorPos.x, 1.48, typeof z === 'number' ? z : this.cursorPos.z);
+        t.prevPos.copy(t.pos);
+        t.group.visible = true;
+        this.emitFlintSparks(t.pos.x, 1.48, t.pos.z, false);
+        return t;
+      },
+
+      // Consome uma tocha comum quando usada junto com um Cabo para fabricar uma Tocha Fixa!
+      consumeTorch(t) {
+        if (!t) return;
+        t.location = 'consumed';
+        t.burnState = 'out';
+        t.burnTimer = 0;
+        t.dyingTimer = 0;
+        t.intensity = 0;
+        t.light.intensity = 0;
+        t.group.visible = false;
       },
 
       // Soltar no lugar ou arremessar na direção/velocidade do arraste (mantém o estado acesa/apagando/apagada!)
@@ -792,6 +839,7 @@
 
         for (let i = 0; i < torches.length; i++) {
           const t = torches[i];
+          if (t.location === 'consumed') continue;
           t.prevPos.copy(t.pos);
 
           const isHeld = (t.location === 'left' || t.location === 'right') && params.interactiveMouse;
