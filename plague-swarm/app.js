@@ -65,15 +65,29 @@
   scene.background = new THREE.Color(0x000000);
   scene.fog = new THREE.FogExp2(0x000000, 0.0125);
 
-  // Câmera 3/4 isométrica com FOV estreito para profundidade cinematográfica
+  // Câmera 3/4 isométrica com FOV estreito para profundidade cinematográfica + zoom suave com scroll
+  const BASE_CAM_OFFSET = new THREE.Vector3(11.0, 19.5, 17.5);
+  const ZOOM_MIN = 1.0;
+  const ZOOM_MAX = 1.85;
+  let camZoom = 1.0;
+  let camTargetZoom = 1.0;
+  const camTargetLook = new THREE.Vector3(0, 0, 0);
+  const camDesiredLook = new THREE.Vector3(0, 0, 0);
+
   const camera = new THREE.PerspectiveCamera(
     34,
     window.innerWidth / window.innerHeight,
     0.5,
     120
   );
-  camera.position.set(11.0, 19.5, 17.5);
-  camera.lookAt(0, 0, 0);
+  camera.position.copy(BASE_CAM_OFFSET);
+  camera.lookAt(camTargetLook);
+
+  function applyCameraTransform() {
+    camera.position.copy(camTargetLook).addScaledVector(BASE_CAM_OFFSET, 1.0 / camZoom);
+    camera.lookAt(camTargetLook);
+    camera.updateMatrixWorld();
+  }
 
   // Luz ambiente fria de cripta/luar (inicia em 0 no escuro absoluto e sobe suavemente quando há fogo ativo)
   const hemiLight = new THREE.HemisphereLight(0x4b689c, 0x080a10, 0.0);
@@ -110,158 +124,269 @@
   const craftLoaderEl = document.getElementById('craft-loader');
   const craftRingFillEl = document.getElementById('craft-ring-fill');
   const pointerDotEl = document.getElementById('pointer-dot');
+  const hoverItemBadgeEl = document.getElementById('hover-item-badge');
   const handOverlayEl = document.getElementById('hand-overlay');
   const handOverlayLeftEl = document.getElementById('hand-overlay-left');
   const handOverlayRightEl = document.getElementById('hand-overlay-right');
   const CRAFT_RING_CIRC = 144.51;
 
   function buildRusticItemSvg(type, potency) {
-    const scale = (0.78 + Math.max(0, Math.min(1, (potency - 0.6) / 0.85)) * 0.36).toFixed(2);
+    const p = typeof potency === 'number' ? potency : 1.0;
+    const scale = (0.88 + Math.max(0, Math.min(1, (p - 0.6) / 0.85)) * 0.16).toFixed(2);
+    const wrap = (inner, useScale) =>
+      `<svg class="chest-item-svg" width="54" height="54" viewBox="0 0 64 64"${useScale ? ` style="transform:scale(${scale})"` : ''}>${inner}</svg>`;
+
     if (type === 'wood') {
-      return (
-        `<svg class="chest-item-svg" width="58" height="46" viewBox="0 0 64 52" style="transform:scale(${scale})">` +
-        `<path d="M8 34 L16 26 L44 12 L56 15 L53 23 L48 25 L24 39 L12 41 Z" fill="#6f5032" stroke="#2d1e12" stroke-width="2" stroke-linejoin="round"/>` +
-        `<path d="M16 26 L44 12 L51 15 L23 30 Z" fill="#8f6b45" opacity="0.85"/>` +
-        `<path d="M19 31 L42 19 M25 34 L48 21 M14 35 L29 27" stroke="#3b2615" stroke-width="1.6" stroke-linecap="round"/>` +
-        `<path d="M51 15 L56 15 L54 21 L49 22 Z" fill="#a8845a"/>` +
-        `<ellipse cx="32" cy="27" rx="3.2" ry="1.8" transform="rotate(-26 32 27)" fill="#462e1a"/>` +
-        `</svg>`
-      );
-    }
-    if (type === 'torch' || type === 'fixed_torch' || type === 'lantern') {
-      const h = type === 'fixed_torch' ? 54 : 46;
-      if (type === 'lantern') {
-        return (
-          `<svg class="chest-item-svg" width="44" height="50" viewBox="0 0 44 52">` +
-          `<path d="M12 16 L22 7 L32 16 Z" fill="#3a312c" stroke="#161210" stroke-width="1.8"/>` +
-          `<rect x="13" y="16" width="18" height="22" rx="2" fill="#2c2420" stroke="#14100e" stroke-width="1.8"/>` +
-          `<ellipse cx="22" cy="27" rx="5" ry="7" fill="#d88636" opacity="0.85"/>` +
-          `<path d="M18 16 L18 38 M26 16 L26 38 M12 38 L32 38" stroke="#1a1512" stroke-width="2"/>` +
-          `</svg>`
-        );
-      }
-      return (
-        `<svg class="chest-item-svg" width="40" height="${h}" viewBox="0 0 40 52">` +
-        `<path d="M18 48 L22 18 L25 18 L22 48 Z" fill="#6d4f32" stroke="#281a0f" stroke-width="1.6"/>` +
-        `<ellipse cx="23" cy="14" rx="7" ry="9" fill="#8b7a64" stroke="#2d231a" stroke-width="1.6"/>` +
-        `<path d="M17 12 L29 14 M17 17 L28 19" stroke="#3c2f23" stroke-width="1.4"/>` +
-        `</svg>`
-      );
-    }
-    if (type === 'mini_pyre') {
-      return (
-        `<svg class="chest-item-svg" width="52" height="44" viewBox="0 0 54 46">` +
-        `<path d="M8 20 L46 20 L40 36 L14 36 Z" fill="#3b322d" stroke="#161210" stroke-width="2" stroke-linejoin="round"/>` +
-        `<ellipse cx="27" cy="20" rx="18" ry="5" fill="#231d1c" stroke="#161210" stroke-width="1.6"/>` +
-        `<circle cx="22" cy="19" r="3.5" fill="#5e2514"/><circle cx="31" cy="20" r="3" fill="#471d12"/>` +
-        `</svg>`
-      );
-    }
-    if (type === 'iron_plate') {
-      return (
-        `<svg class="chest-item-svg" width="58" height="48" viewBox="0 0 64 54">` +
-        `<polygon points="9,36 15,13 54,11 56,37 14,42" fill="#463d39" stroke="#181311" stroke-width="2.2" stroke-linejoin="round"/>` +
-        `<polygon points="15,13 54,11 52,20 13,22" fill="#655851" opacity="0.75"/>` +
-        `<circle cx="19" cy="19" r="2.2" fill="#201916"/><circle cx="48" cy="17" r="2.2" fill="#201916"/>` +
-        `<circle cx="17" cy="35" r="2.2" fill="#201916"/><circle cx="49" cy="32" r="2.2" fill="#201916"/>` +
-        `<path d="M26 24 L42 22 L39 32 L24 33 Z" fill="#6f4124" opacity="0.5"/>` +
-        `</svg>`
-      );
-    }
-    if (type === 'plank') {
-      return (
-        `<svg class="chest-item-svg" width="60" height="48" viewBox="0 0 64 52">` +
-        `<polygon points="6,32 13,18 57,14 55,30 11,38" fill="#7c5a37" stroke="#2c1d11" stroke-width="2" stroke-linejoin="round"/>` +
-        `<polygon points="13,18 57,14 56,21 12,25" fill="#9e764c" opacity="0.8"/>` +
-        `<path d="M13 27 L54 22 M11 32 L52 27" stroke="#3c2614" stroke-width="1.5"/>` +
-        `</svg>`
-      );
-    }
-    if (type === 'thick_cloth') {
-      return (
-        `<svg class="chest-item-svg" width="56" height="48" viewBox="0 0 60 52">` +
-        `<rect x="10" y="15" width="40" height="22" rx="8" fill="#9a886f" stroke="#32281e" stroke-width="2"/>` +
-        `<path d="M18 15 L18 37 M30 15 L30 37 M42 15 L42 37" stroke="#4f4131" stroke-width="2.2"/>` +
-        `<ellipse cx="48" cy="26" rx="4" ry="9" fill="#6c5d49" stroke="#32281e" stroke-width="1.6"/>` +
-        `</svg>`
-      );
-    }
-    if (type === 'dense_coal') {
-      return (
-        `<svg class="chest-item-svg" width="56" height="50" viewBox="0 0 60 54">` +
-        `<polygon points="10,38 7,20 20,8 42,7 53,20 49,38 34,47 16,45" fill="#1e1b1d" stroke="#080708" stroke-width="2.2" stroke-linejoin="round"/>` +
-        `<polygon points="20,8 42,7 43,23 21,25" fill="#322e31"/>` +
-        `<polygon points="42,7 53,20 46,32 43,23" fill="#272427"/>` +
-        `<path d="M21 25 L43 23 M26 36 L38 33" stroke="#5c2a18" stroke-width="1.4" opacity="0.75"/>` +
-        `</svg>`
-      );
-    }
-    if (type === 'flare_bundle') {
-      return (
-        `<svg class="chest-item-svg" width="52" height="48" viewBox="0 0 56 52">` +
-        `<circle cx="28" cy="28" r="15" fill="#6d5d4a" stroke="#282018" stroke-width="2"/>` +
-        `<path d="M16 24 L40 32 M16 32 L40 24" stroke="#3b2f23" stroke-width="2.4"/>` +
-        `<path d="M28 13 Q33 6 38 10" fill="none" stroke="#c97a34" stroke-width="2.2" stroke-linecap="round"/>` +
-        `<circle cx="38" cy="10" r="2.6" fill="#ff9e38"/>` +
-        `</svg>`
-      );
-    }
-    if (type === 'meat_stick') {
-      return (
-        `<svg class="chest-item-svg" width="60" height="50" viewBox="0 0 64 54">` +
-        `<path d="M8 44 L44 16 L47 20 L11 48 Z" fill="#7a5938" stroke="#2c1d11" stroke-width="1.8"/>` +
-        `<path d="M39 16 Q44 6 54 11 Q59 20 49 25 Q40 27 39 16 Z" fill="#6e221d" stroke="#290a08" stroke-width="1.8"/>` +
-        `</svg>`
-      );
-    }
-    if (type === 'meat') {
-      return (
-        `<svg class="chest-item-svg" width="46" height="42" viewBox="0 0 48 44">` +
-        `<path d="M10 30 Q8 16 20 11 Q34 8 39 20 Q41 33 27 36 Q15 38 10 30 Z" fill="#6b201c" stroke="#260908" stroke-width="2"/>` +
-        `<path d="M16 19 Q24 14 33 21 M15 27 Q25 23 34 28" fill="none" stroke="#a67c63" stroke-width="1.6" opacity="0.65"/>` +
-        `</svg>`
+      // 2 toras de lenha cruzadas em X com pontas cortadas claras (inconfundível de Cabo e Tábua)
+      return wrap(
+        `<g stroke="#1c120a" stroke-width="2.2" stroke-linejoin="round">` +
+        `<path d="M12 46 L46 14 L54 22 L20 54 Z" fill="#7c5634"/>` +
+        `<path d="M14 44 L46 14 L50 18 L18 48 Z" fill="#9c7046" stroke="none"/>` +
+        `<ellipse cx="16" cy="50" rx="5.5" ry="4.2" transform="rotate(-43 16 50)" fill="#dfc093"/>` +
+        `<path d="M14 18 L22 10 L54 42 L46 50 Z" fill="#8b613b"/>` +
+        `<path d="M18 14 L22 10 L54 42 L50 46 Z" fill="#ad8052" stroke="none"/>` +
+        `<ellipse cx="50" cy="46" rx="5.5" ry="4.2" transform="rotate(-45 50 46)" fill="#e6c99e"/>` +
+        `<circle cx="50" cy="46" r="1.8" fill="none" stroke="#8a623c" stroke-width="1.2"/>` +
+        `<path d="M24 20 L42 38 M26 42 L44 24" stroke="#472d18" stroke-width="1.5" stroke-linecap="round"/>` +
+        `</g>`,
+        true
       );
     }
     if (type === 'pole') {
-      return (
-        `<svg class="chest-item-svg" width="60" height="50" viewBox="0 0 64 54">` +
-        `<path d="M7 44 L53 8 L58 13 L12 49 Z" fill="#7c5b3b" stroke="#2d1e12" stroke-width="2" stroke-linejoin="round"/>` +
-        `<path d="M9 43 L53 9 L55 11 L11 45 Z" fill="#9e7850" opacity="0.8"/>` +
-        `<path d="M18 37 L46 15 M26 35 L49 17" stroke="#3c2614" stroke-width="1.4" stroke-linecap="round"/>` +
-        `</svg>`
+      // Haste longa e fina na diagonal com amarrações de corda clara nas pontas
+      return wrap(
+        `<g stroke="#1c120a" stroke-width="2" stroke-linejoin="round">` +
+        `<path d="M8 52 L52 8 L57 13 L13 57 Z" fill="#8d6640"/>` +
+        `<path d="M10 50 L52 8 L54 10 L12 52 Z" fill="#b4895c" stroke="none"/>` +
+        `<path d="M17 42 L23 48 M20 39 L26 45" stroke="#d8c39e" stroke-width="2.6" stroke-linecap="round"/>` +
+        `<path d="M39 20 L45 26 M42 17 L48 23" stroke="#d8c39e" stroke-width="2.6" stroke-linecap="round"/>` +
+        `</g>`,
+        false
+      );
+    }
+    if (type === 'plank') {
+      // Prancha retangular larga horizontal com 4 pregos metálicos nos cantos
+      return wrap(
+        `<g stroke="#1d130b" stroke-width="2.2" stroke-linejoin="round">` +
+        `<rect x="6" y="18" width="52" height="28" rx="2.5" fill="#936a40"/>` +
+        `<rect x="8" y="20" width="48" height="8" fill="#b58756" stroke="none"/>` +
+        `<path d="M8 31 L56 31 M8 39 L56 39" stroke="#57391e" stroke-width="1.6"/>` +
+        `<circle cx="13" cy="24" r="2.3" fill="#b7c2cc" stroke="#1b1c1e" stroke-width="1.2"/>` +
+        `<circle cx="51" cy="24" r="2.3" fill="#b7c2cc" stroke="#1b1c1e" stroke-width="1.2"/>` +
+        `<circle cx="13" cy="40" r="2.3" fill="#b7c2cc" stroke="#1b1c1e" stroke-width="1.2"/>` +
+        `<circle cx="51" cy="40" r="2.3" fill="#b7c2cc" stroke="#1b1c1e" stroke-width="1.2"/>` +
+        `</g>`,
+        false
       );
     }
     if (type === 'cloth') {
-      return (
-        `<svg class="chest-item-svg" width="56" height="48" viewBox="0 0 60 52" style="transform:scale(${scale})">` +
-        `<path d="M12 16 L28 10 L48 15 L45 28 L51 37 L35 42 L24 38 L10 41 L14 27 Z" fill="#8f7e67" stroke="#332a20" stroke-width="2" stroke-linejoin="round"/>` +
-        `<path d="M16 20 Q30 14 44 19 M14 29 Q28 24 43 30 M16 36 Q29 33 42 37" fill="none" stroke="#534636" stroke-width="1.5" stroke-linecap="round"/>` +
-        `<path d="M22 13 L25 38 M36 12 L34 40" stroke="#6d5e4b" stroke-width="1.1" opacity="0.55"/>` +
-        `</svg>`
+      // Pedaço solto de tecido rasgado claro bege-areia com trama visível
+      return wrap(
+        `<g stroke="#292017" stroke-width="2.2" stroke-linejoin="round">` +
+        `<path d="M10 18 L27 11 L52 16 L47 31 L54 45 L38 51 L26 45 L11 50 L15 33 Z" fill="#cbb696"/>` +
+        `<path d="M13 20 L27 14 L49 18 L46 26 L15 28 Z" fill="#dfd0b6" stroke="none" opacity="0.8"/>` +
+        `<path d="M16 25 Q31 20 46 25 M14 35 Q30 30 47 36 M15 44 Q30 40 44 45" fill="none" stroke="#6f5d47" stroke-width="1.6" stroke-linecap="round"/>` +
+        `<path d="M24 14 L26 44 M38 15 L36 48" stroke="#8b775d" stroke-width="1.2" opacity="0.7"/>` +
+        `</g>`,
+        true
+      );
+    }
+    if (type === 'thick_cloth') {
+      // Rolo grosso e compacto de tecido com espiral na ponta e 2 faixas de amarração
+      return wrap(
+        `<g stroke="#261e16" stroke-width="2.2" stroke-linejoin="round">` +
+        `<path d="M14 18 L46 18 C52 18 55 24 55 32 C55 40 52 46 46 46 L14 46 C9 46 6 40 6 32 C6 24 9 18 14 18 Z" fill="#bfa886"/>` +
+        `<path d="M14 20 L44 20 L44 28 L12 28 Z" fill="#d9c6a6" stroke="none" opacity="0.85"/>` +
+        `<ellipse cx="47" cy="32" rx="7" ry="14" fill="#9a8364"/>` +
+        `<path d="M47 24 C50 24 51 28 51 32 C51 36 48 39 46 38 C44 37 44 33 46 31" fill="none" stroke="#3c3023" stroke-width="1.8" stroke-linecap="round"/>` +
+        `<path d="M21 18 L21 46 M33 18 L33 46" stroke="#523b24" stroke-width="3.4"/>` +
+        `</g>`,
+        false
       );
     }
     if (type === 'iron') {
-      return (
-        `<svg class="chest-item-svg" width="58" height="46" viewBox="0 0 64 52" style="transform:scale(${scale})">` +
-        `<polygon points="10,33 17,17 52,13 55,25 46,37 14,39" fill="#463d39" stroke="#1a1513" stroke-width="2" stroke-linejoin="round"/>` +
-        `<polygon points="17,17 52,13 49,21 15,24" fill="#635650" opacity="0.8"/>` +
-        `<path d="M19 29 L46 25 M26 19 L22 36" stroke="#2c2420" stroke-width="1.5"/>` +
-        `<circle cx="21" cy="23" r="2.2" fill="#251d1a"/>` +
-        `<circle cx="45" cy="29" r="2.2" fill="#251d1a"/>` +
-        `<path d="M32 22 L40 20 L38 26 L30 27 Z" fill="#704327" opacity="0.55"/>` +
-        `</svg>`
+      // Cantoneira/barra metálica em L cinza-aço com brilho frio e ferrugem cobre
+      return wrap(
+        `<g stroke="#14181d" stroke-width="2.2" stroke-linejoin="round">` +
+        `<path d="M14 12 L28 12 L28 38 L52 38 L52 52 L14 52 Z" fill="#6f7b87"/>` +
+        `<path d="M16 14 L25 14 L25 41 L50 41 L50 45 L16 45 Z" fill="#9aa7b4" stroke="none" opacity="0.85"/>` +
+        `<path d="M20 42 L34 40 L32 49 L18 50 Z" fill="#a8562b" stroke="none" opacity="0.72"/>` +
+        `<circle cx="21" cy="20" r="2.2" fill="#2c333a" stroke="none"/>` +
+        `<circle cx="21" cy="45" r="2.2" fill="#2c333a" stroke="none"/>` +
+        `<circle cx="44" cy="45" r="2.2" fill="#2c333a" stroke="none"/>` +
+        `</g>`,
+        true
       );
     }
-    return (
-      `<svg class="chest-item-svg" width="52" height="48" viewBox="0 0 56 52" style="transform:scale(${scale})">` +
-      `<polygon points="14,38 9,24 18,12 34,9 46,18 44,33 33,42 20,42" fill="#232022" stroke="#0c0a0b" stroke-width="2" stroke-linejoin="round"/>` +
-      `<polygon points="18,12 34,9 36,21 20,23" fill="#363235"/>` +
-      `<polygon points="34,9 46,18 41,28 36,21" fill="#2b272a"/>` +
-      `<polygon points="9,24 20,23 23,35 14,38" fill="#181618"/>` +
-      `<polygon points="20,23 36,21 41,28 33,42 23,35" fill="#1d1a1c"/>` +
-      `<path d="M20 23 L36 21 M23 35 L33 42 M18 12 L20 23" stroke="#494245" stroke-width="1.1" opacity="0.6"/>` +
-      `</svg>`
+    if (type === 'iron_plate') {
+      // Chapa quadrada pesada de aço com chanfro brilhante e 4 rebites
+      return wrap(
+        `<g stroke="#14181d" stroke-width="2.3" stroke-linejoin="round">` +
+        `<rect x="10" y="10" width="44" height="44" rx="4" fill="#66727e"/>` +
+        `<polygon points="12,12 52,12 46,18 18,18 18,46 12,52" fill="#9aa8b6" stroke="none" opacity="0.8"/>` +
+        `<rect x="18" y="18" width="28" height="28" rx="2" fill="#545f6a" stroke="#2c333b" stroke-width="1.5"/>` +
+        `<path d="M24 28 L39 24 L37 36 L22 38 Z" fill="#a65329" stroke="none" opacity="0.65"/>` +
+        `<circle cx="16" cy="16" r="2.4" fill="#cfd8e0" stroke="#1b2026" stroke-width="1.1"/>` +
+        `<circle cx="48" cy="16" r="2.4" fill="#cfd8e0" stroke="#1b2026" stroke-width="1.1"/>` +
+        `<circle cx="16" cy="48" r="2.4" fill="#cfd8e0" stroke="#1b2026" stroke-width="1.1"/>` +
+        `<circle cx="48" cy="48" r="2.4" fill="#cfd8e0" stroke="#1b2026" stroke-width="1.1"/>` +
+        `</g>`,
+        false
+      );
+    }
+    if (type === 'dense_coal') {
+      // Bloco mineral maciço escuro com fissuras incandescentes laranja-vermelhas bem visíveis
+      return wrap(
+        `<g stroke="#090709" stroke-width="2.3" stroke-linejoin="round">` +
+        `<polygon points="12,44 8,24 22,9 44,9 56,24 52,45 36,55 18,53" fill="#242026"/>` +
+        `<polygon points="22,9 44,9 45,25 21,27" fill="#3d3740"/>` +
+        `<polygon points="44,9 56,24 49,38 45,25" fill="#2f2a32"/>` +
+        `<path d="M18 28 L31 24 L46 27 M31 24 L34 42 M22 43 L34 42 L45 37" fill="none" stroke="#ff5e1a" stroke-width="2.6" stroke-linecap="round"/>` +
+        `<path d="M24 26 L31 24 L39 26 M31 24 L33 36" fill="none" stroke="#ffd066" stroke-width="1.2" stroke-linecap="round"/>` +
+        `</g>`,
+        false
+      );
+    }
+    if (type === 'flare_bundle') {
+      // Trouxa redonda amarrada em cruz com pavio longo e faísca estrelada acesa na ponta
+      return wrap(
+        `<g stroke="#1b140f" stroke-width="2.2" stroke-linejoin="round">` +
+        `<path d="M32 22 Q36 10 47 13" fill="none" stroke="#c89f68" stroke-width="3" stroke-linecap="round"/>` +
+        `<circle cx="30" cy="39" r="17" fill="#7d6750"/>` +
+        `<path d="M18 32 Q30 24 42 32" fill="none" stroke="#9e8569" stroke-width="2" stroke-linecap="round"/>` +
+        `<path d="M17 31 L43 47 M17 47 L43 31" stroke="#36271b" stroke-width="3.2" stroke-linecap="round"/>` +
+        `<polygon points="49,5 51,11 57,13 51,15 49,21 47,15 41,13 47,11" fill="#ff9e2c" stroke="#ff4e00" stroke-width="1.2"/>` +
+        `<circle cx="49" cy="13" r="2.6" fill="#fff2a6" stroke="none"/>` +
+        `</g>`,
+        false
+      );
+    }
+    if (type === 'meat') {
+      // Corte de carne vermelho-carmesim vivo com osso/marmorização clara
+      return wrap(
+        `<g stroke="#290908" stroke-width="2.3" stroke-linejoin="round">` +
+        `<path d="M10 38 C7 22 20 12 37 13 C51 14 57 25 53 38 C49 49 34 53 22 50 C14 48 11 43 10 38 Z" fill="#9e2722"/>` +
+        `<path d="M16 32 C16 21 26 17 39 18 C46 19 49 24 48 31 C40 27 25 28 16 32 Z" fill="#bf3932" stroke="none" opacity="0.8"/>` +
+        `<ellipse cx="36" cy="33" rx="6.5" ry="5" transform="rotate(-18 36 33)" fill="#e7d6ba" stroke="#5b3d2b" stroke-width="1.6"/>` +
+        `<circle cx="36" cy="33" r="2.2" fill="#8f362c" stroke="none"/>` +
+        `<path d="M17 39 Q25 35 30 41 M42 40 Q47 38 49 33" fill="none" stroke="#e5c8ad" stroke-width="1.8" stroke-linecap="round" opacity="0.8"/>` +
+        `</g>`,
+        false
+      );
+    }
+    if (type === 'meat_stick') {
+      // Haste diagonal com pedaço de carne vermelho espetado na ponta superior
+      return wrap(
+        `<g stroke="#1c110a" stroke-width="2.1" stroke-linejoin="round">` +
+        `<path d="M8 53 L41 20 L46 25 L13 58 Z" fill="#8d6640"/>` +
+        `<path d="M35 19 C36 9 47 6 54 12 C60 18 57 29 47 30 C39 31 35 25 35 19 Z" fill="#a62923" stroke="#2a0908"/>` +
+        `<ellipse cx="47" cy="19" rx="3.8" ry="2.8" transform="rotate(-25 47 19)" fill="#ead8bc" stroke="none"/>` +
+        `</g>`,
+        false
+      );
+    }
+    if (type === 'lantern') {
+      // Lampião metálico com alça, teto cônico, grades de aço e núcleo âmbar aceso
+      return wrap(
+        `<g stroke="#15181c" stroke-width="2.1" stroke-linejoin="round">` +
+        `<path d="M25 13 C25 6 39 6 39 13" fill="none" stroke="#9aa7b4" stroke-width="2.4"/>` +
+        `<polygon points="15,22 32,11 49,22" fill="#5e6a75"/>` +
+        `<rect x="19" y="22" width="26" height="28" rx="3" fill="#2c241d"/>` +
+        `<ellipse cx="32" cy="36" rx="8.5" ry="10.5" fill="#ffad3b" stroke="none"/>` +
+        `<ellipse cx="32" cy="36" rx="4.5" ry="6" fill="#fff0a8" stroke="none"/>` +
+        `<path d="M25 22 L25 50 M39 22 L39 50 M16 50 L48 50" stroke="#7d8a97" stroke-width="2.6" stroke-linecap="round"/>` +
+        `<rect x="16" y="50" width="32" height="5" rx="2" fill="#4f5a64"/>` +
+        `</g>`,
+        false
+      );
+    }
+    if (type === 'fixed_torch') {
+      // Estaca vertical alta com base de pedras e cabeça de tocha no topo
+      return wrap(
+        `<g stroke="#1c120a" stroke-width="2.1" stroke-linejoin="round">` +
+        `<rect x="29" y="20" width="6" height="36" rx="1.5" fill="#8b633c"/>` +
+        `<ellipse cx="32" cy="17" rx="8.5" ry="10" fill="#c2ae8e"/>` +
+        `<path d="M25 15 L39 17 M25 20 L38 22" stroke="#53422f" stroke-width="1.7"/>` +
+        `<path d="M28 8 Q32 1 36 8 Q34 12 32 12 Q30 12 28 8 Z" fill="#ff9429" stroke="#9c3208" stroke-width="1.2"/>` +
+        `<ellipse cx="24" cy="54" rx="6" ry="3.8" fill="#6d757d"/>` +
+        `<ellipse cx="40" cy="54" rx="6" ry="3.8" fill="#5a626a"/>` +
+        `<ellipse cx="32" cy="56" rx="6.5" ry="3.8" fill="#7d868f"/>` +
+        `</g>`,
+        false
+      );
+    }
+    if (type === 'large_torch') {
+      // Tocha Maior: cabeça bem volumosa com aro de reforço e chama forte
+      return wrap(
+        `<g stroke="#1c120a" stroke-width="2.1" stroke-linejoin="round">` +
+        `<path d="M27 56 L30 26 L36 26 L33 56 Z" fill="#8b623b"/>` +
+        `<ellipse cx="33" cy="21" rx="12" ry="12.5" fill="#c7b292"/>` +
+        `<path d="M22 18 L44 21 M22 24 L43 27" stroke="#584531" stroke-width="2"/>` +
+        `<rect x="24" y="29" width="17" height="4.5" rx="1.5" fill="#7d8a96"/>` +
+        `<path d="M27 10 Q33 1 39 10 Q36 15 33 15 Q30 15 27 10 Z" fill="#ff9a2e" stroke="#9e3408" stroke-width="1.3"/>` +
+        `</g>`,
+        false
+      );
+    }
+    if (type === 'torch') {
+      // Tocha Comum: cabo inclinado + trapo amarrado no topo
+      return wrap(
+        `<g stroke="#1c120a" stroke-width="2.1" stroke-linejoin="round">` +
+        `<path d="M24 56 L32 24 L37 25 L29 57 Z" fill="#87603a"/>` +
+        `<ellipse cx="36" cy="19" rx="8.5" ry="10.5" transform="rotate(14 36 19)" fill="#bda88a"/>` +
+        `<path d="M29 17 L43 20 M28 22 L41 25" stroke="#4f3e2d" stroke-width="1.7"/>` +
+        `<path d="M33 9 Q38 2 42 10 Q39 14 37 14 Q34 14 33 9 Z" fill="#ff962c" stroke="#9c3208" stroke-width="1.2"/>` +
+        `</g>`,
+        false
+      );
+    }
+    if (type === 'mini_pyre') {
+      // Mini-Pira: bacia baixa de ferro com brasas vermelhas vivas
+      return wrap(
+        `<g stroke="#14181c" stroke-width="2.2" stroke-linejoin="round">` +
+        `<path d="M10 28 L54 28 L46 48 L18 48 Z" fill="#5e6872"/>` +
+        `<ellipse cx="32" cy="28" rx="22" ry="6.5" fill="#2b211f"/>` +
+        `<circle cx="24" cy="27" r="4.8" fill="#ff5e1c" stroke="none"/>` +
+        `<circle cx="33" cy="26" r="5.5" fill="#ff9d2e" stroke="none"/>` +
+        `<circle cx="41" cy="28" r="4.2" fill="#e64212" stroke="none"/>` +
+        `<path d="M22 28 L24 48 M42 28 L40 48" stroke="#363e46" stroke-width="2"/>` +
+        `</g>`,
+        false
+      );
+    }
+    // Carvão comum ('coal'): 3 pedras facetadas grafite com reflexo frio nas arestas e pequena brasa
+    return wrap(
+      `<g stroke="#0a090b" stroke-width="2.1" stroke-linejoin="round">` +
+      `<polygon points="11,42 8,28 19,17 34,19 37,33 26,45" fill="#2c2a30"/>` +
+      `<polygon points="19,17 34,19 29,28 15,27" fill="#4c4952" stroke="none"/>` +
+      `<polygon points="28,46 31,30 45,22 56,31 53,45 40,51" fill="#232127"/>` +
+      `<polygon points="31,30 45,22 49,31 36,36" fill="#423f48" stroke="none"/>` +
+      `<polygon points="19,49 23,37 36,36 41,47 30,54" fill="#1d1b20"/>` +
+      `<path d="M28 36 L34 39" stroke="#ff6c24" stroke-width="2.2" stroke-linecap="round"/>` +
+      `</g>`,
+      true
     );
+  }
+
+  let lastHoverBadgeKey = '';
+  function showHoverBadge(type, potency, clientX, clientY) {
+    if (!hoverItemBadgeEl || !type) return;
+    const p = typeof potency === 'number' ? potency : 1.0;
+    const key = `${type}_${p.toFixed(2)}`;
+    if (key !== lastHoverBadgeKey) {
+      lastHoverBadgeKey = key;
+      hoverItemBadgeEl.innerHTML = buildRusticItemSvg(type, p);
+    }
+    const flipLeft = clientX > window.innerWidth - 96;
+    hoverItemBadgeEl.classList.toggle('flip-left', flipLeft);
+    hoverItemBadgeEl.style.left = `${clientX}px`;
+    hoverItemBadgeEl.style.top = `${Math.max(36, Math.min(window.innerHeight - 36, clientY))}px`;
+    hoverItemBadgeEl.classList.remove('hidden');
+  }
+
+  function hideHoverBadge() {
+    if (!hoverItemBadgeEl) return;
+    hoverItemBadgeEl.classList.add('hidden');
   }
 
   const chestProjVec = new THREE.Vector3();
@@ -285,7 +410,10 @@
     const f = sceneProps.getHeldFragment(hand);
     if (f) return { type: f.type, potency: f.potency, key: `${f.type}_${f.potency.toFixed(2)}` };
     const t = torch.getHeldTorch(hand);
-    if (t) return { type: t.tier === 'lantern' ? 'lantern' : 'torch', potency: 1.0, key: t.tier };
+    if (t) {
+      const tType = t.tier === 'lantern' ? 'lantern' : (t.tier === 'large' ? 'large_torch' : 'torch');
+      return { type: tType, potency: 1.0, key: tType };
+    }
     const ft = sceneProps.getHeldFixedTorch(hand);
     if (ft) return { type: 'fixed_torch', potency: 1.0, key: 'fixed_torch' };
     const mp = sceneProps.getHeldMiniPyre(hand);
@@ -320,6 +448,9 @@
     if (!chestModalEl || !chestSlotsEl) return;
     chestModalEl.classList.toggle('hidden', !isOpen);
     chestModalEl.classList.toggle('tier-2', slots.length > 9);
+    if (isOpen) {
+      hideHoverBadge();
+    }
     if (!isOpen) {
       syncHandOverlay();
       return;
@@ -621,6 +752,11 @@
     dragState.left = null;
     dragState.right = null;
     cancelCrafting();
+    hideHoverBadge();
+  });
+
+  document.addEventListener('mouseleave', () => {
+    hideHoverBadge();
   });
 
   window.addEventListener('mousemove', (e) => {
@@ -657,42 +793,77 @@
       }
     }
 
-    // Detecta o item exato sob o ponteiro e acende uma aura sutil no chão embaixo dele!
+    // Detecta o item exato sob o ponteiro, acende a aura no chão e mostra o ícone de identificação ao lado!
     hoveringProp = false;
-    if (!sceneProps.isChestOpen() && getHandsBusyCount() < 2) {
+    if (!sceneProps.isChestOpen() && !crafting.active) {
+      const canGrab = getHandsBusyCount() < 2;
       const hTorch = torch.hitTestGroundTorch(hit.x, hit.z);
       const hFixed = !hTorch ? sceneProps.hitTestGroundFixedTorch(hit.x, hit.z) : null;
       const hFrag = !hTorch && !hFixed ? sceneProps.hitTestGroundFragment(hit.x, hit.z) : null;
       const hMeat = !hTorch && !hFixed && !hFrag ? baitSystem.hitTestGroundMeat(hit.x, hit.z) : null;
       const hHang = !hTorch && !hFixed && !hFrag && !hMeat && sceneProps.hitTestHangingMeat(raycaster, hit);
-      const hChest = !hTorch && !hFixed && !hFrag && !hMeat && !hHang && (!brazier.isEmber() || params.debugChestAlwaysOpen) && sceneProps.hitTestChest(raycaster, hit);
-      const hEmber = !hTorch && !hFixed && !hFrag && !hMeat && !hHang && !hChest && brazier.isEmber() && Math.hypot(hit.x - brazierPos.x, hit.z - brazierPos.z) < 1.65;
+      const hPyre = !hTorch && !hFixed && !hFrag && !hMeat && !hHang ? sceneProps.hitTestGroundMiniPyre(hit.x, hit.z) : null;
+      const hChest = canGrab && !hTorch && !hFixed && !hFrag && !hMeat && !hHang && !hPyre && (!brazier.isEmber() || params.debugChestAlwaysOpen) && sceneProps.hitTestChest(raycaster, hit);
+      const hEmber = canGrab && !hTorch && !hFixed && !hFrag && !hMeat && !hHang && !hPyre && !hChest && brazier.isEmber() && Math.hypot(hit.x - brazierPos.x, hit.z - brazierPos.z) < 1.65;
 
       if (hTorch) {
-        hoveringProp = true;
-        sceneProps.setHoverHighlight(hTorch.pos.x, hTorch.pos.z, 1.05);
+        const tType = hTorch.tier === 'lantern' ? 'lantern' : (hTorch.tier === 'large' ? 'large_torch' : 'torch');
+        showHoverBadge(tType, 1.0, e.clientX, e.clientY);
+        if (canGrab) {
+          hoveringProp = true;
+          sceneProps.setHoverHighlight(hTorch.pos.x, hTorch.pos.z, 1.05);
+        } else {
+          sceneProps.clearHoverHighlight();
+        }
       } else if (hFixed) {
-        hoveringProp = true;
-        sceneProps.setHoverHighlight(hFixed.pos.x, hFixed.pos.z, 1.05);
+        showHoverBadge('fixed_torch', 1.0, e.clientX, e.clientY);
+        if (canGrab) {
+          hoveringProp = true;
+          sceneProps.setHoverHighlight(hFixed.pos.x, hFixed.pos.z, 1.05);
+        } else {
+          sceneProps.clearHoverHighlight();
+        }
       } else if (hFrag) {
-        hoveringProp = true;
-        sceneProps.setHoverHighlight(hFrag.pos.x, hFrag.pos.z, 0.92);
+        showHoverBadge(hFrag.type, hFrag.potency, e.clientX, e.clientY);
+        if (canGrab) {
+          hoveringProp = true;
+          sceneProps.setHoverHighlight(hFrag.pos.x, hFrag.pos.z, 0.92);
+        } else {
+          sceneProps.clearHoverHighlight();
+        }
       } else if (hMeat) {
-        hoveringProp = true;
-        sceneProps.setHoverHighlight(hMeat.x, hMeat.z, 0.95);
+        showHoverBadge('meat', 1.0, e.clientX, e.clientY);
+        if (canGrab) {
+          hoveringProp = true;
+          sceneProps.setHoverHighlight(hMeat.x, hMeat.z, 0.95);
+        } else {
+          sceneProps.clearHoverHighlight();
+        }
       } else if (hHang) {
-        hoveringProp = true;
-        sceneProps.setHoverHighlight(sceneProps.rackPos.x - 0.24, sceneProps.rackPos.z + 0.02, 1.25);
+        showHoverBadge('meat', 1.0, e.clientX, e.clientY);
+        if (canGrab) {
+          hoveringProp = true;
+          sceneProps.setHoverHighlight(sceneProps.rackPos.x - 0.24, sceneProps.rackPos.z + 0.02, 1.25);
+        } else {
+          sceneProps.clearHoverHighlight();
+        }
+      } else if (hPyre) {
+        showHoverBadge('mini_pyre', 1.0, e.clientX, e.clientY);
+        sceneProps.clearHoverHighlight();
       } else if (hChest) {
+        hideHoverBadge();
         hoveringProp = true;
         sceneProps.setHoverHighlight(sceneProps.chestPos.x, sceneProps.chestPos.z, 1.35);
       } else if (hEmber) {
+        hideHoverBadge();
         hoveringProp = true;
         sceneProps.setHoverHighlight(brazierPos.x, brazierPos.z, 1.45);
       } else {
+        hideHoverBadge();
         sceneProps.clearHoverHighlight();
       }
     } else {
+      hideHoverBadge();
       sceneProps.clearHoverHighlight();
     }
     syncCanvasCursor();
@@ -729,6 +900,7 @@
         crafting.progress = 0;
         crafting.suppressRelease.left = true;
         crafting.suppressRelease.right = true;
+        hideHoverBadge();
         updateCraftLoaderVisual();
         return;
       }
@@ -760,6 +932,7 @@
     const groundTorch = torch.hitTestGroundTorch(hit.x, hit.z);
     if (groundTorch) {
       torch.pickUpTorch(groundTorch, hand);
+      hideHoverBadge();
       sceneProps.clearHoverHighlight();
       syncCanvasCursor();
       return;
@@ -769,6 +942,7 @@
     const groundFixedTorch = sceneProps.hitTestGroundFixedTorch(hit.x, hit.z);
     if (groundFixedTorch) {
       sceneProps.pickUpFixedTorch(groundFixedTorch, hand);
+      hideHoverBadge();
       sceneProps.clearHoverHighlight();
       syncCanvasCursor();
       return;
@@ -777,6 +951,7 @@
     const groundFrag = sceneProps.hitTestGroundFragment(hit.x, hit.z);
     if (groundFrag) {
       sceneProps.pickUpFragment(groundFrag, hand);
+      hideHoverBadge();
       syncCanvasCursor();
       return;
     }
@@ -784,6 +959,7 @@
     const groundMeat = baitSystem.hitTestGroundMeat(hit.x, hit.z);
     if (groundMeat) {
       baitSystem.pickUpGroundMeat(groundMeat, hand);
+      hideHoverBadge();
       syncCanvasCursor();
       return;
     }
@@ -1025,18 +1201,56 @@
     new THREE.Vector3(),
   ];
 
+  window.addEventListener('wheel', (e) => {
+    if (!params.interactiveMouse) return;
+    if (e.target && e.target.closest && (e.target.closest('.lil-gui') || e.target.closest('#chest-modal'))) return;
+    if (!e.deltaY) return;
+    e.preventDefault();
+
+    const step = -Math.sign(e.deltaY) * 0.14;
+    const prevTarget = camTargetZoom;
+    camTargetZoom = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, camTargetZoom + step));
+    if (Math.abs(camTargetZoom - prevTarget) < 0.0001) return;
+
+    if (camTargetZoom <= ZOOM_MIN + 0.001) {
+      camTargetZoom = ZOOM_MIN;
+      camDesiredLook.set(0, 0, 0);
+    } else if (step > 0) {
+      // Zoom-in: puxa o foco suavemente em direção ao ponto sob o cursor no chão
+      const hit = projectToGround(e.clientX, e.clientY);
+      if (hit) {
+        const clampedX = Math.max(-11.0, Math.min(11.0, hit.x));
+        const clampedZ = Math.max(-7.5, Math.min(7.5, hit.z));
+        const w = (camTargetZoom - ZOOM_MIN) / (ZOOM_MAX - ZOOM_MIN);
+        const pull = 0.32 + w * 0.44;
+        camDesiredLook.x += (clampedX * 0.72 - camDesiredLook.x) * pull;
+        camDesiredLook.z += (clampedZ * 0.72 - camDesiredLook.z) * pull;
+      }
+    } else {
+      // Zoom-out: traz o foco proporcionalmente de volta ao centro (0, 0, 0)
+      const prevSpan = Math.max(0.001, prevTarget - ZOOM_MIN);
+      const nextSpan = Math.max(0.0, camTargetZoom - ZOOM_MIN);
+      const ratio = nextSpan / prevSpan;
+      camDesiredLook.multiplyScalar(ratio);
+    }
+  }, { passive: false });
+
   function handleResize() {
     const w = window.innerWidth;
     const h = window.innerHeight;
     const dpr = Math.min(window.devicePixelRatio || 1, 1.75);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
-    camera.updateMatrixWorld();
     renderer.setSize(w, h);
     renderer.setPixelRatio(dpr);
 
     brazier.setPixelRatio(dpr);
     torch.setPixelRatio(dpr);
+
+    // Projeta o frustum da simulação SEMPRE a partir da câmera base (1.0x) para não comprimir/espalhar os ratos!
+    camera.position.copy(BASE_CAM_OFFSET);
+    camera.lookAt(0, 0, 0);
+    camera.updateMatrixWorld();
 
     let allHit = true;
     for (let i = 0; i < 4; i++) {
@@ -1050,6 +1264,10 @@
       swarm.setFrustumQuad(cornerWorld[0], cornerWorld[1], cornerWorld[2], cornerWorld[3]);
       sceneProps.setFrustumQuad(cornerWorld[0], cornerWorld[1], cornerWorld[2], cornerWorld[3]);
     }
+
+    // Restaura a pose atual com o zoom aplicado
+    applyCameraTransform();
+    updateCamRight();
     positionChestModalNearChest();
   }
   window.addEventListener('resize', handleResize);
@@ -1290,6 +1508,32 @@
           crafting.progress = 0;
           updateCraftLoaderVisual();
           syncCanvasCursor();
+        }
+      }
+    }
+
+    // Interpolação suave do zoom da câmera (dolly em direção ao cursor sem alterar o frustum dos ratos)
+    const zoomDiff = Math.abs(camTargetZoom - camZoom);
+    const lookDiff =
+      Math.abs(camDesiredLook.x - camTargetLook.x) +
+      Math.abs(camDesiredLook.z - camTargetLook.z);
+    if (zoomDiff > 0.0002 || lookDiff > 0.0005) {
+      const zLerp = 1.0 - Math.exp(-10.5 * dt);
+      camZoom += (camTargetZoom - camZoom) * zLerp;
+      camTargetLook.x += (camDesiredLook.x - camTargetLook.x) * zLerp;
+      camTargetLook.z += (camDesiredLook.z - camTargetLook.z) * zLerp;
+      if (Math.abs(camTargetZoom - camZoom) <= 0.0002) camZoom = camTargetZoom;
+      if (Math.abs(camDesiredLook.x - camTargetLook.x) <= 0.0005) camTargetLook.x = camDesiredLook.x;
+      if (Math.abs(camDesiredLook.z - camTargetLook.z) <= 0.0005) camTargetLook.z = camDesiredLook.z;
+      applyCameraTransform();
+      updateCamRight();
+      if (sceneProps.isChestOpen()) {
+        positionChestModalNearChest();
+      }
+      if (params.interactiveMouse && torch.hasPointer) {
+        const zHit = projectToGround(lastClientPos.x, lastClientPos.y);
+        if (zHit) {
+          torch.setCursorTarget(zHit.x, zHit.z, handIntersectPoint.x, handIntersectPoint.z, camRightVec.x, camRightVec.z);
         }
       }
     }

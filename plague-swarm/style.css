@@ -273,3 +273,40 @@ body::after {
   background: rgba(236, 194, 134, 0.25);
   border: 1.5px solid rgba(236, 200, 148, 0.88);
 }
+
+/* Badge flutuante de identificação de item ao passar o mouse no cenário */
+.hover-item-badge {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 58px;
+  height: 58px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at 50% 42%, rgba(28, 20, 15, 0.92) 0%, rgba(11, 8, 6, 0.94) 100%);
+  border: 2px solid #6b4e34;
+  border-radius: 7px;
+  box-shadow:
+    0 10px 24px rgba(0, 0, 0, 0.86),
+    inset 0 0 12px rgba(0, 0, 0, 0.72),
+    inset 0 1px 0 rgba(214, 170, 120, 0.24);
+  pointer-events: none;
+  z-index: 31;
+  transform: translate(20px, -50%);
+  transition: opacity 0.12s ease;
+}
+
+.hover-item-badge.flip-left {
+  transform: translate(calc(-100% - 20px), -50%);
+}
+
+.hover-item-badge.hidden {
+  display: none;
+}
+
+.hover-item-badge .chest-item-svg {
+  width: 44px;
+  height: 44px;
+  filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.85));
+}
